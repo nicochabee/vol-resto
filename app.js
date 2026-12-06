@@ -3,8 +3,7 @@ const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const WALK_KMH=4.8,BIKE_KMH=15,DETOUR=1.3,OVERHEAD_MIN=12; // détour réseau routier, taxi+montée+descente
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-const DEFAULT_AC=[{n:'CGJDP – 2500 RPM FT Cruise',tas:150},{n:'CGJDP – 2600 RPM FT Cruise',tas:153},{n:'CGJDP – 2400 RPM FT Cruise',tas:147},{n:'CGJDP – 2700 RPM FT Cruise',tas:156},{n:'CGJDP – 1950 RPM FT Cruise',tas:125}];
-let AP=null,aircraft=LS.get('aircraft',DEFAULT_AC);
+let AP=null;
 
 // ---------- géo ----------
 const rad=x=>x*Math.PI/180;
@@ -42,31 +41,35 @@ function openAt(iv,day,min){if(!iv)return null;for(const [d,a,b] of iv){if(d===d
 
 // ---------- données ----------
 async function loadAP(){if(AP)return AP;const r=await fetch('data/airports.json');AP=(await r.json()).map(a=>({code:a[0],name:a[1],lat:a[2],lon:a[3],city:a[4],reg:a[5],rwy:a[6],surf:a[7],elev:a[8]}));return AP}
+const OVERPASS2=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function overpass(q){let err;
-  for(let t=0;t<4;t++){const u=OVERPASS[t%OVERPASS.length];
+  for(let t=0;t<OVERPASS2.length*2;t++){const u=OVERPASS2[t%OVERPASS2.length];
     try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
       const txt=await r.text();
-      if(r.ok&&txt.trim().startsWith('{')){const j=JSON.parse(txt);if(!j.remark||j.elements?.length)return j;err=new Error(j.remark)}
-      else err=new Error(r.ok?'serveur Overpass surchargé':'Overpass '+r.status)}
+      if(r.ok&&txt.trim().startsWith('{')){const j=JSON.parse(txt);if(!j.remark||(j.elements&&j.elements.length))return j;err=new Error(j.remark.slice(0,100))}
+      else err=new Error((r.ok?'réponse invalide':'HTTP '+r.status)+' : '+txt.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,100))}
     catch(e){err=e}
-    await new Promise(res=>setTimeout(res,1500*(t+1)));}
-  throw new Error('Recherche des restos impossible ('+err.message+'). Réessaie dans une minute.');}
+    await sleep(1200);}
+  throw err;}
 async function fetchPlaces(aps,radius,types){
-  const out={},need=[];const key=a=>`pl|${a.code}|${radius}|${types}`;
+  const out={},need=[];const key=a=>`pl|${a.code}|${radius}|${types}`;let failed=0,lastErr='';
   for(const a of aps){const c=LS.get(key(a));if(c&&Date.now()-c.t<7*864e5)out[a.code]=c.v;else need.push(a)}
-  const re=`^(${types})$`;
-  for(let i=0;i<need.length;i+=10){const ch=need.slice(i,i+10);
-    $('status').textContent=`Recherche des restos… ${Math.min(i+10,need.length)}/${need.length}`;
-    const q=`[out:json][timeout:60];(`+ch.map(a=>`nwr(around:${radius},${a.lat},${a.lon})["amenity"~"${re}"]["name"];`).join('')+`);out center tags;`;
-    const j=await overpass(q);
+  const re=`^(${types})$`,N=15;
+  for(let i=0;i<need.length;i+=N){const ch=need.slice(i,i+N);
+    $('status').textContent=`Recherche des restos… ${Math.min(i+N,need.length)}/${need.length}`;
+    const q=`[out:json][timeout:40];(`+ch.map(a=>`nwr(around:${radius},${a.lat},${a.lon})["amenity"~"${re}"]["name"];`).join('')+`);out center tags qt;`;
+    let j;try{j=await overpass(q)}catch(e){failed+=ch.length;lastErr=e.message;for(const a of ch)out[a.code]=null;await sleep(2500);continue}
     for(const a of ch)out[a.code]=[];
     for(const e of j.elements){const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;
       let best=null,bd=1e9;for(const a of ch){const d=distM(a.lat,a.lon,lat,lon);if(d<bd){bd=d;best=a}}
       if(bd>radius)continue;
       const t=e.tags;out[best.code].push({id:e.type+'/'+e.id,name:t.name,kind:t.amenity,cuisine:t.cuisine||'',oh:t.opening_hours||'',web:t.website||t['contact:website']||'',lat,lon,d:Math.round(bd)});}
     for(const a of ch)LS.set(key(a),{t:Date.now(),v:out[a.code]});
+    await sleep(800);
   }
-  return out;
+  if(failed&&failed===need.length)throw new Error('Serveurs Overpass indisponibles ('+lastErr+'). Réessaie dans quelques minutes.');
+  out._failed=failed;return out;
 }
 
 // ---------- météo (Open-Meteo, gratuit, sans clé) ----------
@@ -110,9 +113,9 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     const code=$('dep').value.trim().toUpperCase();
     const dep=AP.find(a=>a.code===code||a.code==='K'+code||(code.length===3&&a.code==='C'+code));
     if(!dep)throw new Error(`Aéroport « ${code} » introuvable (Canada/É.-U. seulement).`);
-    const ac=aircraft[$('aircraft').value];const maxh=+$('maxh').value;
+    const maxh=+$('maxh').value;
     const manual=$('wind').value.trim()===''?null:+$('wind').value;const altFt=+$('alt').value||8000;
-    const walk=+$('maxwalk').value,bike=+$('maxbike').value;const tas=ac.tas;
+    const walk=+$('maxwalk').value,bike=+$('maxbike').value;const tas=+$('tas').value;
     const dtUtc=fromLocalInput($('when').value,dep.lat,dep.lon);
     const reachM=Math.max(walk*WALK_KMH/60*1000,bike*BIKE_KMH/60*1000)/DETOUR;
     const types=[$('tRest').checked&&'restaurant',$('tCafe').checked&&'cafe',$('tBar').checked&&'bar|pub',$('tFast').checked&&'fast_food'].filter(Boolean).join('|');
@@ -142,9 +145,9 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
       kept.push({a,w,gs:Math.round(gs),ft:Math.round(ft),eta,wxe:w?wxAt(w,hIdx(w,eta)):null});
     });
     if(!kept.length)throw new Error('Aucun aéroport atteignable dans ce temps de vol.');
-    kept.sort((x,y)=>x.ft-y.ft);const sel=kept.slice(0,120);
+    kept.sort((x,y)=>x.ft-y.ft);const sel=kept.slice(0,80);
     // 3) restos
-    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);
+    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);const pf=places._failed||0;
     const res=[];
     for(const k of sel){const a=k.a;const lp=localParts(k.eta,a.lat,a.lon);const list=[];
       for(const p of places[a.code]||[]){
@@ -159,7 +162,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
       res.push({a,eta:lp.str,ft:k.ft,gs:k.gs,wxe:k.wxe,list,nOpen:list.filter(l=>l.op===true).length});
     }
     res.sort((x,y)=>(wxRank(x)-wxRank(y))||y.nOpen-x.nOpen||y.list.length-x.list.length||x.ft-y.ft);
-    render(res,dep,kept.length,sel.length,windMode+wxNote);
+    render(res,dep,kept.length,sel.length,windMode+wxNote+(pf?` ; ⚠️ ${pf} aéroports non vérifiés (serveur occupé), relance pour compléter`:''));
   }catch(e){$('status').textContent='⚠️ '+e.message}
   btn.disabled=false;
 });
@@ -215,18 +218,14 @@ async function openPlace(r,p){
 }
 
 // ---------- réglages ----------
-function fillAc(){const sel=$('aircraft'),cur=sel.value;sel.innerHTML=aircraft.map((a,i)=>`<option value="${i}">${esc(a.n)} (${a.tas} kt)</option>`).join('');if(cur)sel.value=cur}
-function drawAcList(){$('acList').innerHTML=aircraft.map((a,i)=>`<div class="acrow"><input data-k="n" data-i="${i}" value="${esc(a.n)}" style="flex:1"><input data-k="tas" data-i="${i}" type="number" value="${a.tas}" style="width:90px" inputmode="numeric"><button class="ghost" data-del="${i}" style="width:44px">🗑</button></div>`).join('');
-  $('acList').querySelectorAll('input').forEach(inp=>inp.onchange=()=>{aircraft[inp.dataset.i][inp.dataset.k]=inp.dataset.k==='tas'?+inp.value:inp.value;LS.set('aircraft',aircraft);fillAc()});
-  $('acList').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(aircraft.length>1){aircraft.splice(+b.dataset.del,1);LS.set('aircraft',aircraft);drawAcList();fillAc()}})}
-$('btnSettings').onclick=()=>{drawAcList();$('gkey').value=LS.get('gkey','');$('settings').classList.remove('hidden')};
+$('btnSettings').onclick=()=>{$('gkey').value=LS.get('gkey','');$('settings').classList.remove('hidden')};
 $('closeSettings').onclick=()=>$('settings').classList.add('hidden');
-$('addAc').onclick=()=>{aircraft.push({n:'Nouveau profil',tas:140});LS.set('aircraft',aircraft);drawAcList();fillAc()};
 $('saveKey').onclick=()=>{LS.set('gkey',$('gkey').value.trim());$('settings').classList.add('hidden')};
 $('clearCache').onclick=()=>{try{Object.keys(localStorage).filter(k=>/^(pl|gp)\|/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}$('status').textContent='Cache vidé.'};
 
 // ---------- init ----------
-fillAc();
+$('tas').value=LS.get('tas',125);$('tasv').textContent=$('tas').value;
+$('tas').oninput=()=>{$('tasv').textContent=$('tas').value;LS.set('tas',+$('tas').value)};
 const now=new Date(Date.now()+3600e3);now.setMinutes(0,0,0);
 $('when').value=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
