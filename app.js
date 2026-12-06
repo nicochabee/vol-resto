@@ -42,13 +42,21 @@ function openAt(iv,day,min){if(!iv)return null;for(const [d,a,b] of iv){if(d===d
 
 // ---------- données ----------
 async function loadAP(){if(AP)return AP;const r=await fetch('data/airports.json');AP=(await r.json()).map(a=>({code:a[0],name:a[1],lat:a[2],lon:a[3],city:a[4],reg:a[5],rwy:a[6],surf:a[7],elev:a[8]}));return AP}
-async function overpass(q){let err;for(const u of OVERPASS){try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q)});if(r.ok)return await r.json();err=new Error('Overpass '+r.status)}catch(e){err=e}}throw err}
+async function overpass(q){let err;
+  for(let t=0;t<4;t++){const u=OVERPASS[t%OVERPASS.length];
+    try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+      const txt=await r.text();
+      if(r.ok&&txt.trim().startsWith('{')){const j=JSON.parse(txt);if(!j.remark||j.elements?.length)return j;err=new Error(j.remark)}
+      else err=new Error(r.ok?'serveur Overpass surchargé':'Overpass '+r.status)}
+    catch(e){err=e}
+    await new Promise(res=>setTimeout(res,1500*(t+1)));}
+  throw new Error('Recherche des restos impossible ('+err.message+'). Réessaie dans une minute.');}
 async function fetchPlaces(aps,radius,types){
   const out={},need=[];const key=a=>`pl|${a.code}|${radius}|${types}`;
   for(const a of aps){const c=LS.get(key(a));if(c&&Date.now()-c.t<7*864e5)out[a.code]=c.v;else need.push(a)}
   const re=`^(${types})$`;
-  for(let i=0;i<need.length;i+=20){const ch=need.slice(i,i+20);
-    $('status').textContent=`Recherche des restos… ${Math.min(i+20,need.length)}/${need.length}`;
+  for(let i=0;i<need.length;i+=10){const ch=need.slice(i,i+10);
+    $('status').textContent=`Recherche des restos… ${Math.min(i+10,need.length)}/${need.length}`;
     const q=`[out:json][timeout:60];(`+ch.map(a=>`nwr(around:${radius},${a.lat},${a.lon})["amenity"~"${re}"]["name"];`).join('')+`);out center tags;`;
     const j=await overpass(q);
     for(const a of ch)out[a.code]=[];
@@ -61,6 +69,38 @@ async function fetchPlaces(aps,radius,types){
   return out;
 }
 
+// ---------- météo (Open-Meteo, gratuit, sans clé) ----------
+const LEVELS=[[850,4800],[800,6400],[700,9900],[600,14000]]; // hPa -> pieds approx.
+const WX_ICON=c=>c===0?'☀️':c===1?'🌤️':c===2?'⛅':c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌧️':c<=86?'🌨️':'⛈️';
+const WX_TXT=c=>c===0?'Dégagé':c<=2?'Peu nuageux':c===3?'Couvert':c<=48?'Brume/brouillard':c<=57?'Bruine':c<=67?'Pluie':c<=77?'Neige':c<=82?'Averses':c<=86?'Averses de neige':'Orages';
+async function fetchWx(pts){ // pts: [{lat,lon}] -> tableau de réponses (même ordre) ou null
+  const out=[];
+  const vars=['temperature_2m','weather_code','cloud_cover','visibility','wind_speed_10m','wind_gusts_10m','precipitation_probability'];
+  for(const [h] of LEVELS){vars.push('wind_speed_'+h+'hPa','wind_direction_'+h+'hPa')}
+  for(let i=0;i<pts.length;i+=40){const ch=pts.slice(i,i+40);
+    const u='https://api.open-meteo.com/v1/forecast?latitude='+ch.map(p=>p.lat.toFixed(3)).join(',')+'&longitude='+ch.map(p=>p.lon.toFixed(3)).join(',')+'&hourly='+vars.join(',')+'&wind_speed_unit=kn&timezone=GMT&forecast_days=7';
+    const r=await fetch(u);if(!r.ok)throw new Error('Open-Meteo '+r.status);const j=await r.json();out.push(...(Array.isArray(j)?j:[j]));}
+  return out;
+}
+function hIdx(w,utc){const t0=Date.parse(w.hourly.time[0]+'Z');const i=Math.round((utc.getTime()-t0)/3600e3);return i>=0&&i<w.hourly.time.length?i:-1}
+function windAt(w,i,altFt){ // -> {u,v} composantes (vers où souffle le vent), en kt
+  if(i<0)return null;const pts=LEVELS.map(([h,f])=>{const sp=w.hourly['wind_speed_'+h+'hPa'][i],d=w.hourly['wind_direction_'+h+'hPa'][i];return sp==null||d==null?null:{f,u:-sp*Math.sin(rad(d)),v:-sp*Math.cos(rad(d))}}).filter(Boolean);
+  if(!pts.length)return null;let lo=pts[0],hi=pts[pts.length-1];
+  for(let k=0;k<pts.length-1;k++)if(altFt>=pts[k].f&&altFt<=pts[k+1].f){lo=pts[k];hi=pts[k+1]}
+  const t=hi.f===lo.f?0:Math.min(1,Math.max(0,(altFt-lo.f)/(hi.f-lo.f)));
+  return{u:lo.u+(hi.u-lo.u)*t,v:lo.v+(hi.v-lo.v)*t};
+}
+function bearing(a,b,c,d){const y=Math.sin(rad(d-b))*Math.cos(rad(c)),x=Math.cos(rad(a))*Math.sin(rad(c))-Math.sin(rad(a))*Math.cos(rad(c))*Math.cos(rad(d-b));return(Math.atan2(y,x)*180/Math.PI+360)%360}
+function groundSpeed(tas,track,wd){ // wd={u,v}: vent qui souffle vers (u est,v nord)
+  if(!wd)return tas;const tr=rad(track),tu=Math.sin(tr),tv=Math.cos(tr);
+  const along=wd.u*tu+wd.v*tv,cross=-wd.u*tv+wd.v*tu; // along>0 = vent arrière
+  const s=Math.max(0,tas*tas-cross*cross);return Math.max(40,Math.sqrt(s)+along);
+}
+function wxAt(w,i){if(!w||i<0)return null;const h=w.hourly,g=k=>h[k][i];return{code:g('weather_code'),t:g('temperature_2m'),cloud:g('cloud_cover'),vis:g('visibility'),ws:g('wind_speed_10m'),gust:g('wind_gusts_10m'),pop:g('precipitation_probability')}}
+function wxLevel(x){if(!x)return null;if(x.code>=95||x.code>=65||(x.vis!=null&&x.vis<5000)||x.gust>=30)return'bad';if(x.code>=51||(x.vis!=null&&x.vis<8000)||x.cloud>=95||x.gust>=22)return'warn';return'ok'}
+function wxHtml(x){if(!x)return'<span class="apm">Météo n/d</span>';const lv=wxLevel(x),sm=x.vis==null?'':(x.vis>=16000?'>10':(x.vis/1609).toFixed(x.vis<8000?1:0));
+  return`<span title="${WX_TXT(x.code)}">${WX_ICON(x.code)}</span> ${Math.round(x.t)}°C · vent ${Math.round(x.ws)}${x.gust>x.ws+4?'G'+Math.round(x.gust):''} kt${sm?' · vis '+sm+' SM':''}<span class="dot ${lv}"></span>`}
+
 // ---------- recherche ----------
 const KIND={restaurant:'🍽️ Resto',cafe:'☕ Café',bar:'🍺 Bar',pub:'🍺 Pub',fast_food:'🍔 Fast-food'};
 $('form').addEventListener('submit',async ev=>{ev.preventDefault();
@@ -70,50 +110,74 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     const code=$('dep').value.trim().toUpperCase();
     const dep=AP.find(a=>a.code===code||a.code==='K'+code||(code.length===3&&a.code==='C'+code));
     if(!dep)throw new Error(`Aéroport « ${code} » introuvable (Canada/É.-U. seulement).`);
-    const ac=aircraft[$('aircraft').value];const maxh=+$('maxh').value,wind=+$('wind').value;
-    const walk=+$('maxwalk').value,bike=+$('maxbike').value;
-    const tas=Math.max(60,ac.tas-wind);
-    const maxNm=Math.max(0,(maxh*60-OVERHEAD_MIN)/60*tas);
+    const ac=aircraft[$('aircraft').value];const maxh=+$('maxh').value;
+    const manual=$('wind').value.trim()===''?null:+$('wind').value;const altFt=+$('alt').value||8000;
+    const walk=+$('maxwalk').value,bike=+$('maxbike').value;const tas=ac.tas;
     const dtUtc=fromLocalInput($('when').value,dep.lat,dep.lon);
     const reachM=Math.max(walk*WALK_KMH/60*1000,bike*BIKE_KMH/60*1000)/DETOUR;
     const types=[$('tRest').checked&&'restaurant',$('tCafe').checked&&'cafe',$('tBar').checked&&'bar|pub',$('tFast').checked&&'fast_food'].filter(Boolean).join('|');
     if(!types)throw new Error('Choisis au moins un type.');
     if(reachM<50)throw new Error('Distance à pied/vélo trop courte.');
-    let cands=AP.filter(a=>a!==dep&&a.rwy>=2500).map(a=>({...a,nm:distNm(dep.lat,dep.lon,a.lat,a.lon)})).filter(a=>a.nm<=maxNm&&a.nm>5);
-    cands.sort((a,b)=>b.rwy-a.rwy);const total=cands.length;cands=cands.slice(0,120);
+    // 1) présélection large (vent arrière de 60 kt possible)
+    const preNm=Math.max(0,(maxh*60-OVERHEAD_MIN)/60*(tas+60));
+    let cands=AP.filter(a=>a!==dep&&a.rwy>=2500).map(a=>({...a,nm:distNm(dep.lat,dep.lon,a.lat,a.lon)})).filter(a=>a.nm<=preNm&&a.nm>5);
+    cands.sort((a,b)=>b.rwy-a.rwy);const preTotal=cands.length;cands=cands.slice(0,200);
     if(!cands.length)throw new Error('Aucun aéroport dans cette portée (piste ≥ 2500 pi).');
-    $('status').textContent=`${total} aéroports dans la portée, recherche des restos…`;
-    const places=await fetchPlaces(cands,Math.round(reachM),types);
+    // 2) météo et vent prévus
+    let wx=null,wxNote='';
+    $('status').textContent=`${preTotal} aéroports candidats, chargement de la météo prévue…`;
+    try{wx=await fetchWx([dep,...cands])}catch(e){wxNote=' (météo indisponible : '+e.message+')'}
+    const depW=wx?wx[0]:null;const depI=depW?hIdx(depW,dtUtc):-1;
+    let windMode=manual!=null?`vent de face manuel ${manual} kt`:wx&&depI>=0?`vent prévu à ${altFt} pi (Open-Meteo)`:'sans vent';
+    const kept=[];
+    cands.forEach((a,k)=>{
+      const w=wx?wx[k+1]:null;let gs=tas;const track=bearing(dep.lat,dep.lon,a.lat,a.lon);
+      if(manual!=null)gs=Math.max(40,tas-manual);
+      else if(w&&depI>=0){const est=a.nm/tas*3600e3/2;const mi=hIdx(w,new Date(dtUtc.getTime()+est));
+        const w1=windAt(depW,depI,altFt),w2=windAt(w,mi,altFt);
+        const wd=w1&&w2?{u:(w1.u+w2.u)/2,v:(w1.v+w2.v)/2}:(w1||w2);gs=groundSpeed(tas,track,wd)}
+      const ft=a.nm/gs*60+OVERHEAD_MIN;
+      if(ft>maxh*60)return;
+      const eta=new Date(dtUtc.getTime()+ft*60e3);
+      kept.push({a,w,gs:Math.round(gs),ft:Math.round(ft),eta,wxe:w?wxAt(w,hIdx(w,eta)):null});
+    });
+    if(!kept.length)throw new Error('Aucun aéroport atteignable dans ce temps de vol.');
+    kept.sort((x,y)=>x.ft-y.ft);const sel=kept.slice(0,120);
+    // 3) restos
+    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);
     const res=[];
-    for(const a of cands){
-      const eta=new Date(dtUtc.getTime()+(a.nm/tas*60+OVERHEAD_MIN)*60e3);const lp=localParts(eta,a.lat,a.lon);
-      const list=[];
+    for(const k of sel){const a=k.a;const lp=localParts(k.eta,a.lat,a.lon);const list=[];
       for(const p of places[a.code]||[]){
         const straight=p.d*DETOUR;const wm=Math.round(straight/1000/WALK_KMH*60),bm=Math.round(straight/1000/BIKE_KMH*60);
         const okW=wm<=walk,okB=bike>0&&bm<=bike;if(!okW&&!okB)continue;
-        const iv=parseOH(p.oh);const op=iv?openAt(iv,lp.day,lp.min):null; // true/false/null
+        const iv=parseOH(p.oh);const op=iv?openAt(iv,lp.day,lp.min):null;
         if(op===false&&$('onlyOpen').checked)continue;
         list.push({...p,wm,bm,okW,op});
       }
       if(!list.length)continue;
       list.sort((x,y)=>(y.op===true)-(x.op===true)||x.d-y.d);
-      res.push({a,eta:lp.str,ft:Math.round(a.nm/tas*60+OVERHEAD_MIN),list,nOpen:list.filter(l=>l.op===true).length});
+      res.push({a,eta:lp.str,ft:k.ft,gs:k.gs,wxe:k.wxe,list,nOpen:list.filter(l=>l.op===true).length});
     }
-    res.sort((x,y)=>y.nOpen-x.nOpen||y.list.length-x.list.length||x.a.nm-y.a.nm);
-    render(res,dep,total,cands.length);
+    res.sort((x,y)=>(wxRank(x)-wxRank(y))||y.nOpen-x.nOpen||y.list.length-x.list.length||x.ft-y.ft);
+    render(res,dep,kept.length,sel.length,windMode+wxNote);
   }catch(e){$('status').textContent='⚠️ '+e.message}
   btn.disabled=false;
 });
+const wxRank=r=>({ok:0,warn:1,bad:2}[wxLevel(r.wxe)]??1);
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let RES=[];
-function render(res,dep,total,tested){RES=res;
-  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} dans la portée${total>tested?' – les plus longues pistes d\'abord':''}). Horaires OSM : « ? » = non renseigné.`;
+function render(res,dep,total,tested,note){RES=res;
+  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Les destinations à météo favorable sont en premier.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
-    return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')} · ${Math.round(a.nm)} NM · piste ${a.rwy} pi (${esc(a.surf||'?')})</div></div>
-    <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div></div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
-  document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML)el.innerHTML=RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${esc(p.name)}</b><div class="apm">${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.okW?'🚶 '+p.wm+' min':''} ${bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');
+    return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')} · ${Math.round(a.nm)} NM · piste ${a.rwy} pi (${esc(a.surf||'?')})</div><div class="apm wxl">${wxHtml(r.wxe)}</div></div>
+    <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">GS ${r.gs} kt</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div></div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
+  document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${esc(p.name)}</b><div class="apm">${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.okW?'🚶 '+p.wm+' min':''} ${bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
     el.hidden=!el.hidden;el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
 }
+async function loadTaf(i){const a=RES[i].a,el=$('taf'+i);const link=`<a href="https://aviationweather.gov/data/taf/?ids=${encodeURIComponent(a.code)}" target="_blank" rel="noopener">Ouvrir sur aviationweather.gov</a>`;
+  try{const [t,m]=await Promise.all(['taf','metar'].map(k=>fetch(`https://aviationweather.gov/api/data/${k}?ids=${encodeURIComponent(a.code)}&format=raw`).then(r=>r.ok?r.text():'')));
+    el.innerHTML=(t.trim()||m.trim())?`<b>TAF</b><pre>${esc(t.trim()||'Aucun TAF pour cet aéroport')}</pre><b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre>${link}`:`Pas de TAF/METAR pour ${esc(a.code)}. ${link}`}
+  catch(e){el.innerHTML='TAF indisponible ici. '+link}}
 const bikeTxt=p=>(+$('maxbike').value>0&&p.bm<=+$('maxbike').value)?'🚲 '+p.bm+' min':'';
 
 // ---------- fiche (Google Places New) ----------

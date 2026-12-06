@@ -8,14 +8,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Vol-Resto">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0f1b2d">
+<meta name="theme-color" content="#0a1b22">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>✈️ Vol-Resto</h1>
+  <a class="brand" href="https://orion-aeroventures.com" target="_blank" rel="noopener"><img id="logo" src="https://orion-aeroventures.com/wp-content/uploads/orion-2026/orion-logo-2026-inverse.svg" alt="Orion Aeroventures" onerror="this.style.display='none'"></a><h1>Vol-Resto</h1>
   <button id="btnSettings" class="ghost" aria-label="Réglages">⚙️</button>
 </header>
 <main>
@@ -39,8 +39,11 @@
       <label>Vélo max (min) <small>(0 = pas de vélo)</small>
         <input id="maxbike" type="number" step="5" min="0" max="90" value="15" inputmode="numeric">
       </label>
-      <label>Vent de face moyen (kt) <small>(négatif = vent arrière)</small>
-        <input id="wind" type="number" step="5" value="0" inputmode="numeric">
+      <label>Altitude de croisière (pi)
+        <input id="alt" type="number" step="1000" min="2000" max="17000" value="8000" inputmode="numeric">
+      </label>
+      <label>Vent de face manuel (kt) <small>(vide = vent prévu automatique)</small>
+        <input id="wind" type="number" step="5" placeholder="auto" inputmode="numeric">
       </label>
       <label>Types
         <span class="checks">
@@ -56,7 +59,7 @@
   </form>
   <div id="status" class="status"></div>
   <div id="results"></div>
-</main>
+<div class="foot">Une application <a href="https://orion-aeroventures.com" target="_blank" rel="noopener">Orion Aeroventures</a> · Données : OurAirports, OpenStreetMap, Open-Meteo, Google, aviationweather.gov</div></main>
 
 <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
   <div class="sheetbox">
