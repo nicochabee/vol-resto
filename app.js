@@ -73,12 +73,12 @@ async function fetchPlaces(aps,radius,types){
 }
 
 // ---------- météo (Open-Meteo, gratuit, sans clé) ----------
-const LEVELS=[[850,4800],[800,6400],[700,9900],[600,14000]]; // hPa -> pieds approx.
+const LEVELS=[[925,2500],[850,4800],[800,6400],[700,9900],[600,14000],[500,18300]]; // hPa -> pieds approx.
 const WX_ICON=c=>c===0?'☀️':c===1?'🌤️':c===2?'⛅':c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌧️':c<=86?'🌨️':'⛈️';
 const WX_TXT=c=>c===0?'Dégagé':c<=2?'Peu nuageux':c===3?'Couvert':c<=48?'Brume/brouillard':c<=57?'Bruine':c<=67?'Pluie':c<=77?'Neige':c<=82?'Averses':c<=86?'Averses de neige':'Orages';
 async function fetchWx(pts){ // pts: [{lat,lon}] -> tableau de réponses (même ordre) ou null
   const out=[];
-  const vars=['temperature_2m','weather_code','cloud_cover','visibility','wind_speed_10m','wind_gusts_10m','precipitation_probability'];
+  const vars=['dew_point_2m','cloud_cover_low','cloud_cover_mid','temperature_2m','weather_code','cloud_cover','visibility','wind_speed_10m','wind_gusts_10m','precipitation_probability'];
   for(const [h] of LEVELS){vars.push('wind_speed_'+h+'hPa','wind_direction_'+h+'hPa')}
   for(let i=0;i<pts.length;i+=40){const ch=pts.slice(i,i+40);
     const u='https://api.open-meteo.com/v1/forecast?latitude='+ch.map(p=>p.lat.toFixed(3)).join(',')+'&longitude='+ch.map(p=>p.lon.toFixed(3)).join(',')+'&hourly='+vars.join(',')+'&wind_speed_unit=kn&timezone=GMT&forecast_days=7';
@@ -99,10 +99,12 @@ function groundSpeed(tas,track,wd){ // wd={u,v}: vent qui souffle vers (u est,v 
   const along=wd.u*tu+wd.v*tv,cross=-wd.u*tv+wd.v*tu; // along>0 = vent arrière
   const s=Math.max(0,tas*tas-cross*cross);return Math.max(40,Math.sqrt(s)+along);
 }
-function wxAt(w,i){if(!w||i<0)return null;const h=w.hourly,g=k=>h[k][i];return{code:g('weather_code'),t:g('temperature_2m'),cloud:g('cloud_cover'),vis:g('visibility'),ws:g('wind_speed_10m'),gust:g('wind_gusts_10m'),pop:g('precipitation_probability')}}
-function wxLevel(x){if(!x)return null;if(x.code>=95||x.code>=65||(x.vis!=null&&x.vis<5000)||x.gust>=30)return'bad';if(x.code>=51||(x.vis!=null&&x.vis<8000)||x.cloud>=95||x.gust>=22)return'warn';return'ok'}
+function wxAt(w,i){if(!w||i<0)return null;const h=w.hourly,g=k=>h[k][i];return{td:g('dew_point_2m'),low:g('cloud_cover_low'),mid:g('cloud_cover_mid'),code:g('weather_code'),t:g('temperature_2m'),cloud:g('cloud_cover'),vis:g('visibility'),ws:g('wind_speed_10m'),gust:g('wind_gusts_10m'),pop:g('precipitation_probability')}}
+function ceilFt(x){if(x.low!=null&&x.low>=50&&x.t!=null&&x.td!=null)return Math.max(0,Math.round((x.t-x.td)*400/100)*100);return null}
+function ceilTxt(x){const c=ceilFt(x);if(c!=null)return 'plafond ~'+c+' pi AGL';if(x.mid!=null&&x.mid>=50)return 'plafond moyen (> 6 500 pi)';return 'pas de plafond bas'}
+function wxLevel(x){if(!x)return null;const cf=ceilFt(x);if(cf!=null&&cf<1000)return'bad';if(cf!=null&&cf<2500&&x.code<51)return'warn';if(x.code>=95||x.code>=65||(x.vis!=null&&x.vis<5000)||x.gust>=30)return'bad';if(x.code>=51||(x.vis!=null&&x.vis<8000)||x.cloud>=95||x.gust>=22)return'warn';return'ok'}
 function wxHtml(x){if(!x)return'<span class="apm">Météo n/d</span>';const lv=wxLevel(x),sm=x.vis==null?'':(x.vis>=16000?'>10':(x.vis/1609).toFixed(x.vis<8000?1:0));
-  return`<span title="${WX_TXT(x.code)}">${WX_ICON(x.code)}</span> ${Math.round(x.t)}°C · vent ${Math.round(x.ws)}${x.gust>x.ws+4?'G'+Math.round(x.gust):''} kt${sm?' · vis '+sm+' SM':''}<span class="dot ${lv}"></span>`}
+  return`<span title="${WX_TXT(x.code)}">${WX_ICON(x.code)}</span> ${Math.round(x.t)}°C · vent ${Math.round(x.ws)}${x.gust>x.ws+4?'G'+Math.round(x.gust):''} kt${sm?' · vis '+sm+' SM':''}<br>${ceilTxt(x)} (estimé)<span class="dot ${lv}"></span>`}
 
 // ---------- recherche ----------
 const KIND={restaurant:'🍽️ Resto',cafe:'☕ Café',bar:'🍺 Bar',pub:'🍺 Pub',fast_food:'🍔 Fast-food'};
@@ -114,7 +116,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     const dep=AP.find(a=>a.code===code||a.code==='K'+code||(code.length===3&&a.code==='C'+code));
     if(!dep)throw new Error(`Aéroport « ${code} » introuvable (Canada/É.-U. seulement).`);
     const maxh=+$('maxh').value;
-    const manual=$('wind').value.trim()===''?null:+$('wind').value;const altFt=+$('alt').value||8000;
+    const manual=$('wind').value.trim()===''?null:+$('wind').value;const altFt=+$('alt').value||5000;
     const walk=+$('maxwalk').value,bike=+$('maxbike').value;const tas=+$('tas').value;
     const dtUtc=fromLocalInput($('when').value,dep.lat,dep.lon);
     const reachM=Math.max(walk*WALK_KMH/60*1000,bike*BIKE_KMH/60*1000)/DETOUR;
@@ -154,7 +156,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
         const straight=p.d*DETOUR;const wm=Math.round(straight/1000/WALK_KMH*60),bm=Math.round(straight/1000/BIKE_KMH*60);
         const okW=wm<=walk,okB=bike>0&&bm<=bike;if(!okW&&!okB)continue;
         const iv=parseOH(p.oh);const op=iv?openAt(iv,lp.day,lp.min):null;
-        if(op===false&&$('onlyOpen').checked)continue;
+        if(op===false)continue;if(op==null&&!$('incUnk').checked)continue;
         list.push({...p,wm,bm,okW,op});
       }
       if(!list.length)continue;
@@ -170,10 +172,10 @@ const wxRank=r=>({ok:0,warn:1,bad:2}[wxLevel(r.wxe)]??1);
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let RES=[];
 function render(res,dep,total,tested,note){RES=res;
-  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Les destinations à météo favorable sont en premier.`;
+  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Seuls les aéroports avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; météo favorable en premier.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
-    return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')} · ${Math.round(a.nm)} NM · piste ${a.rwy} pi (${esc(a.surf||'?')})</div><div class="apm wxl">${wxHtml(r.wxe)}</div></div>
-    <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">GS ${r.gs} kt</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div></div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
+    return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')} · piste ${a.rwy} pi (${esc(a.surf||'?')})</div><div class="apm wxl">${wxHtml(r.wxe)}</div></div>
+    <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div></div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
   document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${esc(p.name)}</b><div class="apm">${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.okW?'🚶 '+p.wm+' min':''} ${bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
     el.hidden=!el.hidden;el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
 }
@@ -225,6 +227,7 @@ $('clearCache').onclick=()=>{try{Object.keys(localStorage).filter(k=>/^(pl|gp)\|
 
 // ---------- init ----------
 $('tas').value=LS.get('tas',125);$('tasv').textContent=$('tas').value;
+$('alt').value=LS.get('alt',5000);const altUpd=()=>{$('altv').textContent=(+$('alt').value).toLocaleString('fr-CA');LS.set('alt',+$('alt').value)};altUpd();$('alt').oninput=altUpd;
 $('tas').oninput=()=>{$('tasv').textContent=$('tas').value;LS.set('tas',+$('tas').value)};
 const now=new Date(Date.now()+3600e3);now.setMinutes(0,0,0);
 $('when').value=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
