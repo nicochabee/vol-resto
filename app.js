@@ -204,7 +204,11 @@ function drawMap(res,dep){const el=$('map');
   if(!MAP){MAP=L.map('map',{worldCopyJump:true,zoomControl:true});
     const esri=s=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/'+s+'/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:18,attribution:'Tiles © Esri'});
     const base={'OSM':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAP),'Topo':esri('World_Topo_Map'),'Satellite':esri('World_Imagery'),'OpenTopoMap':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxNativeZoom:17,maxZoom:18,subdomains:'abc',attribution:'© OpenStreetMap, SRTM | © OpenTopoMap'})};
-    L.control.layers(base,null,{collapsed:true}).addTo(MAP);MAP.createPane('aptPane').style.zIndex=650;MAP.createPane('restoPane').style.zIndex=640;MAP.on('zoomend',()=>{if(!RESTO)return;if(MAP.getZoom()>=RESTO_ZOOM){if(!MAP.hasLayer(RESTO))RESTO.addTo(MAP)}else if(MAP.hasLayer(RESTO))RESTO.remove()})}
+    const ov={};const faa=L.tileLayer('https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:12,minZoom:4,maxZoom:11,opacity:.9,attribution:'FAA VFR Sectional'});
+    ov['Sectionnelle VFR FAA (É.-U., zoom ≤ 11)']=faa;
+    const k=LS.get('oaipkey','');
+    if(k){const oa=L.tileLayer('https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey='+encodeURIComponent(k),{maxZoom:18,opacity:.95,attribution:'© OpenAIP (CC BY-NC)'}).addTo(MAP);ov['VFR OpenAIP (espaces aériens, aéroports)']=oa}
+    L.control.layers(base,ov,{collapsed:true}).addTo(MAP);MAP.createPane('aptPane').style.zIndex=650;MAP.createPane('restoPane').style.zIndex=640;MAP.on('zoomend',()=>{if(!RESTO)return;if(MAP.getZoom()>=RESTO_ZOOM){if(!MAP.hasLayer(RESTO))RESTO.addTo(MAP)}else if(MAP.hasLayer(RESTO))RESTO.remove()})}
   if(MLAYER)MLAYER.remove();if(RESTO)RESTO.remove();MLAYER=L.layerGroup().addTo(MAP);RESTO=L.layerGroup();
   const COL={ok:'#80d572',warn:'#ddb837',bad:'#ff6b6b'};const bounds=[[dep.lat,dep.lon]];
   res.forEach((r,i)=>{const a=r.a;
@@ -274,15 +278,18 @@ async function openPlace(r,p){
 }
 
 // ---------- réglages ----------
-$('btnSettings').onclick=()=>{$('gkey').value=LS.get('gkey','');$('settings').classList.remove('hidden')};
+$('btnSettings').onclick=()=>{$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('oaipkey','');$('settings').classList.remove('hidden')};
 $('closeSettings').onclick=()=>$('settings').classList.add('hidden');
-$('saveKey').onclick=()=>{LS.set('gkey',$('gkey').value.trim());$('settings').classList.add('hidden')};
+$('saveKey').onclick=()=>{LS.set('gkey',$('gkey').value.trim());LS.set('oaipkey',$('okey').value.trim());$('settings').classList.add('hidden')};
 $('clearCache').onclick=()=>{try{Object.keys(localStorage).filter(k=>/^(pl|gp)\|/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}$('status').textContent='Cache vidé.'};
 
 // ---------- init ----------
+const whenTxt=()=>{const v=$('when').value;if(!v){$('whenTxt').textContent='';return}const [d,t]=v.split('T'),[y,m,dd]=d.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1,dd,12));$('whenTxt').textContent=new Intl.DateTimeFormat('fr-CA',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(dt)+' à '+t};
+
 $('tas').value=LS.get('tas',125);$('tasv').textContent=$('tas').value;
 $('alt').value=LS.get('alt',5000);const altUpd=()=>{$('altv').textContent=(+$('alt').value).toLocaleString('fr-CA');LS.set('alt',+$('alt').value)};altUpd();$('alt').oninput=altUpd;
 $('tas').oninput=()=>{$('tasv').textContent=$('tas').value;LS.set('tas',+$('tas').value)};
 const now=new Date(Date.now()+3600e3);now.setMinutes(0,0,0);
 $('when').value=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
+$('when').addEventListener('input',whenTxt);$('when').addEventListener('change',whenTxt);whenTxt();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
