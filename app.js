@@ -88,11 +88,11 @@ async function fetchPlaces(aps,radius,types){
 
 // ---------- météo (Open-Meteo, gratuit, sans clé) ----------
 const LEVELS=[[925,2500],[850,4800],[800,6400],[700,9900],[600,14000],[500,18300]]; // hPa -> pieds approx.
-const WX_ICON=c=>c===0?'☀️':c===1?'🌤️':c===2?'⛅':c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌧️':c<=86?'🌨️':'⛈️';
-const WX_TXT=c=>c===0?'Dégagé':c<=2?'Peu nuageux':c===3?'Couvert':c<=48?'Brume/brouillard':c<=57?'Bruine':c<=67?'Pluie':c<=77?'Neige':c<=82?'Averses':c<=86?'Averses de neige':'Orages';
+const WX_ICON=(c,day)=>c===0?(day===0?'🌙':'☀️'):c===1?(day===0?'🌙':'🌤️'):c===2?'⛅':c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌧️':c<=86?'🌨️':'⛈️';
+const WX_TXT=(c,day)=>c===0?(day===0?'Ciel dégagé':'Ensoleillé'):c===1?(day===0?'Généralement dégagé':'Généralement ensoleillé'):c===2?'Partiellement nuageux':c===3?'Généralement nuageux / couvert':c<=48?'Brouillard':c<=55?'Bruine':c<=57?'Bruine verglaçante':c===61?'Pluie légère':c===63?'Pluvieux':c===65?'Forte pluie':c<=67?'Pluie verglaçante':c===71?'Neige légère':c===73?'Neigeux':c<=77?'Neige forte / grains':c<=82?'Averses':c<=86?'Averses de neige':'Orages';
 async function fetchWx(pts){ // pts: [{lat,lon}] -> tableau de réponses (même ordre) ou null
   const out=[];
-  const vars=['wind_direction_10m','dew_point_2m','cloud_cover_low','cloud_cover_mid','temperature_2m','weather_code','cloud_cover','visibility','wind_speed_10m','wind_gusts_10m','precipitation_probability'];
+  const vars=['is_day','wind_direction_10m','dew_point_2m','cloud_cover_low','cloud_cover_mid','temperature_2m','weather_code','cloud_cover','visibility','wind_speed_10m','wind_gusts_10m','precipitation_probability'];
   for(const [h] of LEVELS){vars.push('wind_speed_'+h+'hPa','wind_direction_'+h+'hPa')}
   for(let i=0;i<pts.length;i+=40){const ch=pts.slice(i,i+40);
     const u='https://api.open-meteo.com/v1/forecast?latitude='+ch.map(p=>p.lat.toFixed(3)).join(',')+'&longitude='+ch.map(p=>p.lon.toFixed(3)).join(',')+'&hourly='+vars.join(',')+'&wind_speed_unit=kn&timezone=GMT&forecast_days=7';
@@ -113,13 +113,12 @@ function groundSpeed(tas,track,wd){ // wd={u,v}: vent qui souffle vers (u est,v 
   const along=wd.u*tu+wd.v*tv,cross=-wd.u*tv+wd.v*tu; // along>0 = vent arrière
   const s=Math.max(0,tas*tas-cross*cross);return Math.max(40,Math.sqrt(s)+along);
 }
-function wxAt(w,i){if(!w||i<0)return null;const h=w.hourly,g=k=>h[k][i];return{wd:g('wind_direction_10m'),td:g('dew_point_2m'),low:g('cloud_cover_low'),mid:g('cloud_cover_mid'),code:g('weather_code'),t:g('temperature_2m'),cloud:g('cloud_cover'),vis:g('visibility'),ws:g('wind_speed_10m'),gust:g('wind_gusts_10m'),pop:g('precipitation_probability')}}
+function wxAt(w,i){if(!w||i<0)return null;const h=w.hourly,g=k=>h[k][i];return{day:g('is_day'),wd:g('wind_direction_10m'),td:g('dew_point_2m'),low:g('cloud_cover_low'),mid:g('cloud_cover_mid'),code:g('weather_code'),t:g('temperature_2m'),cloud:g('cloud_cover'),vis:g('visibility'),ws:g('wind_speed_10m'),gust:g('wind_gusts_10m'),pop:g('precipitation_probability')}}
 function ceilFt(x){if(x.low!=null&&x.low>=50&&x.t!=null&&x.td!=null)return Math.max(0,Math.round((x.t-x.td)*400/100)*100);return null}
 function ceilTxt(x){const c=ceilFt(x);if(c!=null)return 'plafond ~'+c+' pi AGL';if(x.mid!=null&&x.mid>=50)return 'plafond moyen (> 6 500 pi)';return 'pas de plafond bas'}
 function wxLevel(x){if(!x)return null;const cf=ceilFt(x);if(cf!=null&&cf<1000)return'bad';if(cf!=null&&cf<2500&&x.code<51)return'warn';if(x.code>=95||x.code>=65||(x.vis!=null&&x.vis<5000)||x.gust>=30)return'bad';if(x.code>=51||(x.vis!=null&&x.vis<8000)||x.cloud>=95||x.gust>=22)return'warn';return'ok'}
 function wxHtml(x){if(!x)return'<span class="apm">Météo n/d</span>';const lv=wxLevel(x),sm=x.vis==null?'':(x.vis>=16000?'>10':(x.vis/1609).toFixed(x.vis<8000?1:0));
-  return`<span title="${WX_TXT(x.code)}">${WX_ICON(x.code)}</span> ${Math.round(x.t)}°C · vent ${x.wd!=null?String(Math.round(x.wd)).padStart(3,'0')+'° ':''}${Math.round(x.ws)}${x.gust>x.ws+4?'G'+Math.round(x.gust):''} kt${sm?' · vis '+sm+' SM':''}<br>${ceilTxt(x)} (estimé)<span class="dot ${lv}"></span>`}
-
+  return`<b>${WX_ICON(x.code,x.day)} ${WX_TXT(x.code,x.day)}</b> · ${Math.round(x.t)}°C<span class="dot ${lv}"></span><br>vent ${x.wd!=null?String(Math.round(x.wd)).padStart(3,'0')+'° ':''}${Math.round(x.ws)}${x.gust>x.ws+4?'G'+Math.round(x.gust):''} kt${sm?' · vis '+sm+' SM':''} · ${ceilTxt(x)} (estimé)`}
 const SURF=c=>{c=(c||'').toUpperCase();return/ASP|BIT/.test(c)?'asphalte':/CON/.test(c)?'béton':/GRS|TURF|GRASS/.test(c)?'gazon':/GRV|GRAVEL|DIRT|GVL/.test(c)?'gravier/terre':c?c.toLowerCase():'?'};
 function rwyHtml(a,x){
   const list=a.rws.slice(0,3).map(r=>`${esc(r[0])}/${esc(r[1])} ${r[2]} pi ${SURF(r[3])}`).join(' · ');
@@ -193,7 +192,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
 const wxRank=r=>({ok:0,warn:1,bad:2}[wxLevel(r.wxe)]??1);
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 // ---------- carte (style carte des navigations Orion) ----------
-let MAP=null,MLAYER=null,RESTO=null;const RESTO_ZOOM=13;
+let MAP=null,MLAYER=null,RESTO=null;const RESTO_ZOOM=12;
 function gcPts(a,b,n=48){const f=x=>rad(x),p1=f(a.lat),l1=f(a.lon),p2=f(b.lat),l2=f(b.lon);
   const d=2*Math.asin(Math.sqrt(Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin((l2-l1)/2)**2));if(!d)return[[a.lat,a.lon],[b.lat,b.lon]];
   const out=[];for(let i=0;i<=n;i++){const t=i/n,A=Math.sin((1-t)*d)/Math.sin(d),B=Math.sin(t*d)/Math.sin(d);
@@ -217,8 +216,8 @@ function drawMap(res,dep){const el=$('map');
     m.bindPopup(`<b>${esc(a.code)}</b> ${esc(a.name)}<br>${Math.round(a.nm)} NM · ${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}<br>${wxHtml(r.wxe).replace(/<span class="dot[^>]*><\/span>/,'')}<br>${r.nOpen} ouverts · ${r.list.length} resto(s)<br><a data-go="${i}">Voir les restos ↓</a>`);
     m.on('popupopen',e=>{const l=e.popup.getElement().querySelector('[data-go]');if(l)l.onclick=()=>{MAP.closePopup();const h=document.querySelector('.aph[data-i="'+i+'"]');if(h){if($('rl'+i).hidden||!$('rl'+i).innerHTML)h.click();h.scrollIntoView({behavior:'smooth',block:'start'})}}});
     r.list.forEach((p,j)=>{const col=p.op===true?'#80d572':'#a1b0b8';const rad2=p.air?8:6;
-      const pm=L.circleMarker([p.lat,p.lon],{pane:'restoPane',radius:rad2,color:p.air?'#E5007E':'#fff',weight:2,fillColor:col,fillOpacity:1}).addTo(RESTO);
-      pm.bindTooltip(p.name,{direction:'top',offset:[0,-6],className:'apt'});
+      const pm=L.marker([p.lat,p.lon],{pane:'restoPane',icon:L.divIcon({html:`<div class="rm ${p.op===true?'open':'unk'}${p.air?' air':''}">${p.kind==='cafe'?'☕':p.kind==='bar'||p.kind==='pub'?'🍺':'🍴'}</div>`,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(RESTO);
+      pm.bindTooltip(p.name,{direction:'top',offset:[0,-16],className:'apt'});
       pm.bindPopup(`<b>${esc(p.name)}</b><br>${KIND[p.kind]||p.kind} · ${esc(a.code)}<br>${p.air?'<b>🛩️ Sur l\'aéroport</b>':(p.okW?'🚶 '+p.wm+' min ':'')+bikeTxt(p)}<br>${p.op===true?'Ouvert à l\'arrivée':'Horaire inconnu'}<br><a data-pl="${i}-${j}">Voir la fiche</a>`);
       pm.on('popupopen',e=>{const l=e.popup.getElement().querySelector('[data-pl]');if(l)l.onclick=()=>{MAP.closePopup();openPlace(r,p)}})});
   });
@@ -227,9 +226,9 @@ function drawMap(res,dep){const el=$('map');
 }
 let RES=[];
 function render(res,dep,total,tested,note){RES=res;drawMap(res,dep);
-  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
+  $('status').textContent=`${res.length} destinations avec resto.`;$('notes').textContent=`Hypothèses de travail : ${tested} aéroports testés sur ${total} atteignables ; ${note}. Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
-    return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')}${a.elev?' · élév. '+a.elev+' pi':''}</div>${rwyHtml(a,r.wxe)}<div class="apm wxl">${wxHtml(r.wxe)}</div></div>
+    return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')}${a.elev?' · élév. '+a.elev+' pi':''}</div>${rwyHtml(a,r.wxe)}<div class="apm wxl"><span class="muted">Prévu à l\'arrivée (~${r.eta} locale)</span><br>${wxHtml(r.wxe)}</div></div>
     <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div>${r.airOpen?'<div class="airbadge">🛩️🍽️ Resto ouvert sur l\'aéroport</div>':r.airAny?'<div class="airbadge dim">🛩️🍽️ Resto sur l\'aéroport</div>':''}</div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
   document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${p.air?'🛩️ ':''}${esc(p.name)}</b><div class="apm">${p.air?'<b class="b-ok">Sur l\'aéroport</b> · ':''}${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.air?'🛩️ sur place':(p.okW?'🚶 '+p.wm+' min':'')+' '+bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
     el.hidden=!el.hidden;el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
