@@ -36,7 +36,6 @@ button.wide{width:100%;margin-top:8px}
 .links a{display:inline-block;margin:6px 8px 0 0;padding:10px 14px;border-radius:10px;background:var(--ac);color:#fff;text-decoration:none;font-weight:600}
 .acrow{display:flex;gap:6px;margin:6px 0}.acrow input{min-width:0}
 a{color:var(--link)}
-header{justify-content:flex-start;gap:14px}header #btnSettings{margin-left:auto}
 .brand img{height:80px;display:block}h1{font-size:20px;font-weight:400;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
 button.ghost{border:1px solid #38535e}.links a{color:#fff}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;background:var(--mut)}
@@ -55,9 +54,6 @@ header,main{max-width:920px;margin-left:auto;margin-right:auto}
 .leaflet-popup-content{color:#0F1F2D;font:13px/1.45 "Frutiger","Segoe UI",-apple-system,system-ui,sans-serif;margin:10px 12px}
 .leaflet-popup-content a{color:#e5007e;font-weight:600;cursor:pointer}
 .leaflet-container{font-family:inherit}
-header{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;position:relative}
-header #btnSettings{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 10px);margin:0}
-header .sub{display:flex;align-items:center;gap:8px}header .sub .appicon{height:28px;width:28px;border-radius:7px}
 .airbadge{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:99px;background:#e5007e;color:#fff;font-size:12px;font-weight:600}.airbadge.dim{background:var(--card2);color:var(--mut)}
 .airResto{font-size:15px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;line-height:1}.airResto.dim{opacity:.55}
 .rm{width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid #a1b0b8;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;box-shadow:0 1px 6px rgba(0,0,0,.45)}
