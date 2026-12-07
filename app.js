@@ -52,20 +52,34 @@ async function overpass(q){let err;
     catch(e){err=e}
     await sleep(1200);}
   throw err;}
+function inPoly(lat,lon,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [yi,xi]=poly[i],[yj,xj]=poly[j];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)c=!c}return c}
 async function fetchPlaces(aps,radius,types){
-  const out={},need=[];const key=a=>`pl|${a.code}|${radius}|${types}`;let failed=0,lastErr='';
+  const out={},need=[];const key=a=>`pl2|${a.code}|${radius}|${types}`;let failed=0,lastErr='';
   for(const a of aps){const c=LS.get(key(a));if(c&&Date.now()-c.t<7*864e5)out[a.code]=c.v;else need.push(a)}
-  const re=`^(${types})$`,N=15;
+  const re=`^(${types})$`,N=12,R2=radius+700;
   for(let i=0;i<need.length;i+=N){const ch=need.slice(i,i+N);
     $('status').textContent=`Recherche des restos… ${Math.min(i+N,need.length)}/${need.length}`;
-    const q=`[out:json][timeout:40];(`+ch.map(a=>`nwr(around:${radius},${a.lat},${a.lon})["amenity"~"${re}"]["name"];`).join('')+`);out center tags qt;`;
+    const around=(r,f)=>ch.map(a=>f(`around:${r},${a.lat},${a.lon}`)).join('');
+    const q=`[out:json][timeout:50];(`+around(R2,x=>`nwr(${x})["amenity"~"${re}"]["name"];`)+`)->.r1;`
+      +`(`+around(2500,x=>`way(${x})["aeroway"="aerodrome"];`)+`)->.ad;.ad map_to_area->.aa;nwr(area.aa)["amenity"~"${re}"]["name"]->.r2;`
+      +`(`+around(2000,x=>`nwr(${x})["aeroway"="terminal"];`)+`)->.t;(.r1;.r2;);out center tags qt;.ad out geom qt;.t out center tags qt;`;
     let j;try{j=await overpass(q)}catch(e){failed+=ch.length;lastErr=e.message;for(const a of ch)out[a.code]=null;await sleep(2500);continue}
-    for(const a of ch)out[a.code]=[];
-    for(const e of j.elements){const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;
-      let best=null,bd=1e9;for(const a of ch){const d=distM(a.lat,a.lon,lat,lon);if(d<bd){bd=d;best=a}}
-      if(bd>radius)continue;
-      const t=e.tags;out[best.code].push({id:e.type+'/'+e.id,name:t.name,kind:t.amenity,cuisine:t.cuisine||'',oh:t.opening_hours||'',web:t.website||t['contact:website']||'',lat,lon,d:Math.round(bd)});}
-    for(const a of ch)LS.set(key(a),{t:Date.now(),v:out[a.code]});
+    const info={};for(const a of ch)info[a.code]={polys:[],terms:[],pl:[]};
+    const nearest=(lat,lon,max)=>{let best=null,bd=1e9;for(const a of ch){const d=distM(a.lat,a.lon,lat,lon);if(d<bd){bd=d;best=a}}return bd<=max?best:null};
+    const rest=[];
+    for(const e of j.elements){const t=e.tags||{};
+      if(t.aeroway==='aerodrome'&&e.geometry){const poly=e.geometry.map(g=>[g.lat,g.lon]);const c=poly.reduce((s,p)=>[s[0]+p[0]/poly.length,s[1]+p[1]/poly.length],[0,0]);const a=nearest(c[0],c[1],4000);if(a)info[a.code].polys.push(poly)}
+      else if(t.aeroway==='terminal'){const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;const a=nearest(lat,lon,3000);if(a)info[a.code].terms.push([lat,lon])}
+      else if(t.amenity)rest.push(e)}
+    for(const e of rest){const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;const t=e.tags;
+      let best=null,air=false;
+      for(const a of ch){if(info[a.code].polys.some(p=>inPoly(lat,lon,p))){best=a;air=true;break}}
+      if(!best){const a=nearest(lat,lon,R2);if(!a)continue;best=a}
+      const inf=info[best.code];let d=distM(best.lat,best.lon,lat,lon);for(const [tl,tn] of inf.terms)d=Math.min(d,distM(tl,tn,lat,lon));
+      if(!air&&d<=120&&inf.terms.length)air=true;
+      if(!air&&d>radius)continue;
+      inf.pl.push({id:e.type+'/'+e.id,name:t.name,kind:t.amenity,cuisine:t.cuisine||'',oh:t.opening_hours||'',web:t.website||t['contact:website']||'',lat,lon,d:Math.round(d),air});}
+    for(const a of ch){out[a.code]=info[a.code].pl;LS.set(key(a),{t:Date.now(),v:out[a.code]})}
     await sleep(800);
   }
   if(failed&&failed===need.length)throw new Error('Serveurs Overpass indisponibles ('+lastErr+'). Réessaie dans quelques minutes.');
@@ -160,17 +174,18 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     const res=[];
     for(const k of sel){const a=k.a;const lp=localParts(k.eta,a.lat,a.lon);const list=[];
       for(const p of places[a.code]||[]){
-        const straight=p.d*DETOUR;const wm=Math.round(straight/1000/WALK_KMH*60),bm=Math.round(straight/1000/BIKE_KMH*60);
-        const okW=wm<=walk,okB=bike>0&&bm<=bike;if(!okW&&!okB)continue;
+        const straight=(p.air?Math.min(p.d,300):p.d)*DETOUR;const wm=Math.round(straight/1000/WALK_KMH*60),bm=Math.round(straight/1000/BIKE_KMH*60);
+        const okW=wm<=walk||p.air,okB=bike>0&&bm<=bike;if(!okW&&!okB)continue;
         const iv=parseOH(p.oh);const op=iv?openAt(iv,lp.day,lp.min):null;
         if(op===false)continue;if(op==null&&!$('incUnk').checked)continue;
         list.push({...p,wm,bm,okW,op});
       }
       if(!list.length)continue;
-      list.sort((x,y)=>(y.op===true)-(x.op===true)||x.d-y.d);
-      res.push({a,eta:lp.str,ft:k.ft,gs:k.gs,wxe:k.wxe,list,nOpen:list.filter(l=>l.op===true).length});
+      list.sort((x,y)=>(y.air&&y.op===true)-(x.air&&x.op===true)||(y.op===true)-(x.op===true)||(y.air===true)-(x.air===true)||x.d-y.d);
+      res.push({a,eta:lp.str,ft:k.ft,gs:k.gs,wxe:k.wxe,list,nOpen:list.filter(l=>l.op===true).length,airOpen:list.filter(l=>l.air&&l.op===true).length,airAny:list.filter(l=>l.air).length});
     }
-    res.sort((x,y)=>(wxRank(x)-wxRank(y))||y.nOpen-x.nOpen||y.list.length-x.list.length||x.ft-y.ft);
+    const pri=r=>r.airOpen?0:r.nOpen?1:2;
+    res.sort((x,y)=>(pri(x)-pri(y))||(wxRank(x)-wxRank(y))||y.nOpen-x.nOpen||y.list.length-x.list.length||x.ft-y.ft);
     render(res,dep,kept.length,sel.length,windMode+wxNote+(pf?` ; ⚠️ ${pf} aéroports non vérifiés (serveur occupé), relance pour compléter`:''));
   }catch(e){$('status').textContent='⚠️ '+e.message}
   btn.disabled=false;
@@ -198,12 +213,13 @@ function drawMap(res,dep){const el=$('map');
     const lv=wxLevel(r.wxe);
     const m=L.circleMarker([a.lat,a.lon],{pane:'aptPane',radius:7,color:lv?COL[lv]:'#fff',weight:3,fillColor:'#0F1F2D',fillOpacity:1}).addTo(MLAYER);
     m.bindTooltip(a.code,{permanent:true,direction:'right',offset:[6,0],className:'apt'});
+    if(r.airAny)L.marker([a.lat,a.lon],{pane:'aptPane',interactive:false,icon:L.divIcon({html:'🍽️',className:'airResto'+(r.airOpen?'':' dim'),iconSize:[20,20],iconAnchor:[24,26]})}).addTo(MLAYER);
     m.bindPopup(`<b>${esc(a.code)}</b> ${esc(a.name)}<br>${Math.round(a.nm)} NM · ${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}<br>${wxHtml(r.wxe).replace(/<span class="dot[^>]*><\/span>/,'')}<br>${r.nOpen} ouverts · ${r.list.length} resto(s)<br><a data-go="${i}">Voir les restos ↓</a>`);
     m.on('popupopen',e=>{const l=e.popup.getElement().querySelector('[data-go]');if(l)l.onclick=()=>{MAP.closePopup();const h=document.querySelector('.aph[data-i="'+i+'"]');if(h){if($('rl'+i).hidden||!$('rl'+i).innerHTML)h.click();h.scrollIntoView({behavior:'smooth',block:'start'})}}});
-    r.list.forEach((p,j)=>{const col=p.op===true?'#80d572':'#a1b0b8';
-      const pm=L.circleMarker([p.lat,p.lon],{pane:'restoPane',radius:6,color:'#fff',weight:2,fillColor:col,fillOpacity:1}).addTo(RESTO);
+    r.list.forEach((p,j)=>{const col=p.op===true?'#80d572':'#a1b0b8';const rad2=p.air?8:6;
+      const pm=L.circleMarker([p.lat,p.lon],{pane:'restoPane',radius:rad2,color:p.air?'#E5007E':'#fff',weight:2,fillColor:col,fillOpacity:1}).addTo(RESTO);
       pm.bindTooltip(p.name,{direction:'top',offset:[0,-6],className:'apt'});
-      pm.bindPopup(`<b>${esc(p.name)}</b><br>${KIND[p.kind]||p.kind} · ${esc(a.code)}<br>${p.okW?'🚶 '+p.wm+' min ':''}${bikeTxt(p)}<br>${p.op===true?'Ouvert à l\'arrivée':'Horaire inconnu'}<br><a data-pl="${i}-${j}">Voir la fiche</a>`);
+      pm.bindPopup(`<b>${esc(p.name)}</b><br>${KIND[p.kind]||p.kind} · ${esc(a.code)}<br>${p.air?'<b>🛩️ Sur l\'aéroport</b>':(p.okW?'🚶 '+p.wm+' min ':'')+bikeTxt(p)}<br>${p.op===true?'Ouvert à l\'arrivée':'Horaire inconnu'}<br><a data-pl="${i}-${j}">Voir la fiche</a>`);
       pm.on('popupopen',e=>{const l=e.popup.getElement().querySelector('[data-pl]');if(l)l.onclick=()=>{MAP.closePopup();openPlace(r,p)}})});
   });
   L.circleMarker([dep.lat,dep.lon],{pane:'aptPane',radius:9,color:'#fff',weight:3,fillColor:'#E5007E',fillOpacity:1}).addTo(MLAYER).bindTooltip(dep.code,{permanent:true,direction:'right',offset:[8,0],className:'apt'});
@@ -211,11 +227,11 @@ function drawMap(res,dep){const el=$('map');
 }
 let RES=[];
 function render(res,dep,total,tested,note){RES=res;drawMap(res,dep);
-  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; météo favorable en premier.`;
+  $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
     return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')}${a.elev?' · élév. '+a.elev+' pi':''}</div>${rwyHtml(a,r.wxe)}<div class="apm wxl">${wxHtml(r.wxe)}</div></div>
-    <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div></div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
-  document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${esc(p.name)}</b><div class="apm">${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.okW?'🚶 '+p.wm+' min':''} ${bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
+    <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div>${r.airOpen?'<div class="airbadge">🛩️🍽️ Resto ouvert sur l\'aéroport</div>':r.airAny?'<div class="airbadge dim">🛩️🍽️ Resto sur l\'aéroport</div>':''}</div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
+  document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${p.air?'🛩️ ':''}${esc(p.name)}</b><div class="apm">${p.air?'<b class="b-ok">Sur l\'aéroport</b> · ':''}${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.air?'🛩️ sur place':(p.okW?'🚶 '+p.wm+' min':'')+' '+bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
     el.hidden=!el.hidden;el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
 }
 async function loadTaf(i){const a=RES[i].a,el=$('taf'+i);const link=`<a href="https://aviationweather.gov/data/taf/?ids=${encodeURIComponent(a.code)}" target="_blank" rel="noopener">Ouvrir sur aviationweather.gov</a>`;

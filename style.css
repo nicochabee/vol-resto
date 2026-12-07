@@ -58,3 +58,5 @@ header,main{max-width:920px;margin-left:auto;margin-right:auto}
 header{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;position:relative}
 header #btnSettings{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 10px);margin:0}
 header .sub{display:flex;align-items:center;gap:8px}header .sub .appicon{height:28px;width:28px;border-radius:7px}
+.airbadge{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:99px;background:#e5007e;color:#fff;font-size:12px;font-weight:600}.airbadge.dim{background:var(--card2);color:var(--mut)}
+.airResto{font-size:15px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;line-height:1}.airResto.dim{opacity:.55}
