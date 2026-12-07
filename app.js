@@ -54,8 +54,8 @@ async function overpass(q){let err;
   throw err;}
 function inPoly(lat,lon,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [yi,xi]=poly[i],[yj,xj]=poly[j];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)c=!c}return c}
 async function fetchPlaces(aps,radius,types){
-  const out={},need=[];const key=a=>`pl2|${a.code}|${radius}|${types}`;let failed=0,lastErr='';
-  for(const a of aps){const c=LS.get(key(a));if(c&&Date.now()-c.t<7*864e5)out[a.code]=c.v;else need.push(a)}
+  const out={},need=[];const key=a=>`pl3|${a.code}|${radius}|${types}`;let failed=0,lastErr='';out._terms={};
+  for(const a of aps){const c=LS.get(key(a));if(c&&Date.now()-c.t<7*864e5){out[a.code]=c.v;out._terms[a.code]=c.tm||[]}else need.push(a)}
   const re=`^(${types})$`,N=12,R2=radius+700;
   for(let i=0;i<need.length;i+=N){const ch=need.slice(i,i+N);
     $('status').textContent=`Recherche des restos… ${Math.min(i+N,need.length)}/${need.length}`;
@@ -79,7 +79,7 @@ async function fetchPlaces(aps,radius,types){
       if(!air&&d<=120&&inf.terms.length)air=true;
       if(!air&&d>radius)continue;
       inf.pl.push({id:e.type+'/'+e.id,name:t.name,kind:t.amenity,cuisine:t.cuisine||'',oh:t.opening_hours||'',web:t.website||t['contact:website']||'',lat,lon,d:Math.round(d),air});}
-    for(const a of ch){out[a.code]=info[a.code].pl;LS.set(key(a),{t:Date.now(),v:out[a.code]})}
+    for(const a of ch){out[a.code]=info[a.code].pl;out._terms[a.code]=info[a.code].terms;LS.set(key(a),{t:Date.now(),v:out[a.code],tm:info[a.code].terms})}
     await sleep(800);
   }
   if(failed&&failed===need.length)throw new Error('Serveurs Overpass indisponibles ('+lastErr+'). Réessaie dans quelques minutes.');
@@ -169,7 +169,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     if(!kept.length)throw new Error('Aucun aéroport atteignable dans ce temps de vol.');
     kept.sort((x,y)=>x.ft-y.ft);const sel=kept.slice(0,80);
     // 3) restos
-    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);const pf=places._failed||0;
+    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);const pf=places._failed||0;TERMS=places._terms||{};
     const res=[];
     for(const k of sel){const a=k.a;const lp=localParts(k.eta,a.lat,a.lon);const list=[];
       for(const p of places[a.code]||[]){
@@ -181,11 +181,11 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
       }
       if(!list.length)continue;
       list.sort((x,y)=>(y.air&&y.op===true)-(x.air&&x.op===true)||(y.op===true)-(x.op===true)||(y.air===true)-(x.air===true)||x.d-y.d);
-      res.push({a,eta:lp.str,ft:k.ft,gs:k.gs,wxe:k.wxe,list,nOpen:list.filter(l=>l.op===true).length,airOpen:list.filter(l=>l.air&&l.op===true).length,airAny:list.filter(l=>l.air).length});
+      res.push({a,lp,eta:lp.str,ft:k.ft,gs:k.gs,wxe:k.wxe,list,nOpen:list.filter(l=>l.op===true).length,airOpen:list.filter(l=>l.air&&l.op===true).length,airAny:list.filter(l=>l.air).length});
     }
     const pri=r=>r.airOpen?0:r.nOpen?1:2;
     res.sort((x,y)=>(pri(x)-pri(y))||(wxRank(x)-wxRank(y))||y.nOpen-x.nOpen||y.list.length-x.list.length||x.ft-y.ft);
-    render(res,dep,kept.length,sel.length,windMode+wxNote+(pf?` ; ⚠️ ${pf} aéroports non vérifiés (serveur occupé), relance pour compléter`:''));
+    LASTR=[kept.length,sel.length,windMode+wxNote];render(res,dep,kept.length,sel.length,windMode+wxNote+(pf?` ; ⚠️ ${pf} aéroports non vérifiés (serveur occupé), relance pour compléter`:''));
   }catch(e){$('status').textContent='⚠️ '+e.message}
   btn.disabled=false;
 });
@@ -228,15 +228,41 @@ function drawMap(res,dep){const el=$('map');
   L.circleMarker([dep.lat,dep.lon],{pane:'aptPane',radius:9,color:'#fff',weight:3,fillColor:'#E5007E',fillOpacity:1}).addTo(MLAYER).bindTooltip(dep.code,{permanent:true,direction:'right',offset:[8,0],className:'apt'});
   MAP.invalidateSize();MAP.fitBounds(bounds,{padding:[40,40],maxZoom:10});if(MAP.getZoom()>=RESTO_ZOOM)RESTO.addTo(MAP);
 }
-let RES=[];
-function render(res,dep,total,tested,note){RES=res;drawMap(res,dep);
+let RES=[],DEP=null,TERMS={},LASTR=null;
+function render(res,dep,total,tested,note){RES=res;DEP=dep;drawMap(res,dep);
   $('status').textContent=`${res.length} destinations avec resto.`;$('notes').textContent=`Hypothèses de travail : ${tested} aéroports testés sur ${total} atteignables ; ${note}. Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
     return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')}${a.elev?' · élév. '+a.elev+' pi':''}</div>${rwyHtml(a,r.wxe)}<div class="apm wxl"><span class="muted">Prévu à l\'arrivée (~${r.eta} locale)</span><br>${wxHtml(r.wxe)}</div></div>
     <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div>${r.airOpen?'<div class="airbadge">🛩️🍽️ Resto ouvert sur l\'aéroport</div>':r.airAny?'<div class="airbadge dim">🛩️🍽️ Resto sur l\'aéroport</div>':''}</div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
-  document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${p.air?'🛩️ ':''}${esc(p.name)}</b><div class="apm">${p.air?'<b class="b-ok">Sur l\'aéroport</b> · ':''}${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.air?'🛩️ sur place':(p.okW?'🚶 '+p.wm+' min':'')+' '+bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
-    el.hidden=!el.hidden;el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
+  document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div><div class="gsrow"><button class="ghost gbtn" data-i="${i}">🔍 Resto manquant ? Compléter avec Google</button><span class="muted" id="gs${i}"></span></div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${p.air?'🛩️ ':''}${esc(p.name)}</b><div class="apm">${p.air?'<b class="b-ok">Sur l\'aéroport</b> · ':''}${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.air?'🛩️ sur place':(p.okW?'🚶 '+p.wm+' min':'')+' '+bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
+    el.hidden=!el.hidden;el.querySelectorAll('.gbtn').forEach(b=>b.onclick=()=>googleSupplement(+b.dataset.i));el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
 }
+function openGoogle(periods,day,min){if(!periods||!periods.length)return null;const t=day*1440+min;
+  for(const p of periods){if(!p.open)continue;if(!p.close)return true;const o=p.open.day*1440+(p.open.hour||0)*60+(p.open.minute||0);let c=p.close.day*1440+(p.close.hour||0)*60+(p.close.minute||0);if(c<=o)c+=10080;
+    if((t>=o&&t<c)||(t+10080>=o&&t+10080<c))return true}return false}
+const normName=n=>(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+async function googleSupplement(i){const r=RES[i],a=r.a,msg=$('gs'+i);const key=LS.get('gkey','');
+  if(!key){msg.textContent=' Ajoute ta clé Google dans ⚙️ Réglages.';return}
+  msg.textContent=' Recherche Google…';
+  try{
+    const res=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':'places.id,places.displayName,places.location,places.primaryType,places.regularOpeningHours,places.formattedAddress,places.websiteUri'},
+      body:JSON.stringify({includedTypes:['restaurant','cafe','bar'],maxResultCount:20,locationRestriction:{circle:{center:{latitude:a.lat,longitude:a.lon},radius:1500}}})});
+    const j=await res.json();if(!res.ok)throw new Error(j.error?.message||res.status);
+    const have=new Set(r.list.map(p=>normName(p.name)));const terms=TERMS[a.code]||[];let added=0;
+    const walk=+$('maxwalk').value,bike=+$('maxbike').value;
+    for(const g of j.places||[]){const name=g.displayName?.text;if(!name||have.has(normName(name)))continue;
+      const lat=g.location.latitude,lon=g.location.longitude;let d=distM(a.lat,a.lon,lat,lon);for(const [tl,tn] of terms)d=Math.min(d,distM(tl,tn,lat,lon));
+      const addr=g.formattedAddress||'';const air=d<=250||/a[ée]roport|airport|aerodrome|aérodrome/i.test(name+' '+addr);
+      const straight=(air?Math.min(d,300):d)*DETOUR;const wm=Math.round(straight/1000/WALK_KMH*60),bm=Math.round(straight/1000/BIKE_KMH*60);
+      const okW=wm<=walk||air,okB=bike>0&&bm<=bike;if(!okW&&!okB)continue;
+      const op=openGoogle(g.regularOpeningHours?.periods,r.lp.day,r.lp.min);if(op===false)continue;if(op==null&&!$('incUnk').checked)continue;
+      const kind=g.primaryType==='cafe'||/cafe/.test(g.primaryType||'')?'cafe':/bar|pub/.test(g.primaryType||'')?'bar':'restaurant';
+      r.list.push({id:'g/'+g.id,name,kind,cuisine:'',oh:'',web:g.websiteUri||'',lat,lon,d:Math.round(d),air,wm,bm,okW,op,fromG:true});added++}
+    r.list.sort((x,y)=>(y.air&&y.op===true)-(x.air&&x.op===true)||(y.op===true)-(x.op===true)||(y.air===true)-(x.air===true)||x.d-y.d);
+    r.nOpen=r.list.filter(l=>l.op===true).length;r.airOpen=r.list.filter(l=>l.air&&l.op===true).length;r.airAny=r.list.filter(l=>l.air).length;
+    const pri=q=>q.airOpen?0:q.nOpen?1:2;RES.sort((x,y)=>(pri(x)-pri(y))||(wxRank(x)-wxRank(y))||y.nOpen-x.nOpen||y.list.length-x.list.length||x.ft-y.ft);
+    render(RES,DEP,LASTR[0],LASTR[1],LASTR[2]);const ni=RES.indexOf(r);const h=document.querySelector('.aph[data-i="'+ni+'"]');if(h){h.click();h.scrollIntoView({block:'start'});const m=$('gs'+ni);if(m)m.textContent=added?` ${added} lieu(x) ajouté(s) depuis Google.`:' Rien de plus trouvé sur Google.'}
+  }catch(e){msg.textContent=' ⚠️ Google : '+e.message}}
 async function loadTaf(i){const a=RES[i].a,el=$('taf'+i);const link=`<a href="https://aviationweather.gov/data/taf/?ids=${encodeURIComponent(a.code)}" target="_blank" rel="noopener">Ouvrir sur aviationweather.gov</a>`;
   try{const [t,m]=await Promise.all(['taf','metar'].map(k=>fetch(`https://aviationweather.gov/api/data/${k}?ids=${encodeURIComponent(a.code)}&format=raw`).then(r=>r.ok?r.text():'')));
     el.innerHTML=(t.trim()||m.trim())?`<b>TAF</b><pre>${esc(t.trim()||'Aucun TAF pour cet aéroport')}</pre><b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre>${link}`:`Pas de TAF/METAR pour ${esc(a.code)}. ${link}`}
