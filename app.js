@@ -170,8 +170,35 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
 });
 const wxRank=r=>({ok:0,warn:1,bad:2}[wxLevel(r.wxe)]??1);
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+// ---------- carte (style carte des navigations Orion) ----------
+let MAP=null,MLAYER=null;
+function gcPts(a,b,n=48){const f=x=>rad(x),p1=f(a.lat),l1=f(a.lon),p2=f(b.lat),l2=f(b.lon);
+  const d=2*Math.asin(Math.sqrt(Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin((l2-l1)/2)**2));if(!d)return[[a.lat,a.lon],[b.lat,b.lon]];
+  const out=[];for(let i=0;i<=n;i++){const t=i/n,A=Math.sin((1-t)*d)/Math.sin(d),B=Math.sin(t*d)/Math.sin(d);
+    const x=A*Math.cos(p1)*Math.cos(l1)+B*Math.cos(p2)*Math.cos(l2),y=A*Math.cos(p1)*Math.sin(l1)+B*Math.cos(p2)*Math.sin(l2),z=A*Math.sin(p1)+B*Math.sin(p2);
+    out.push([Math.atan2(z,Math.hypot(x,y))*180/Math.PI,Math.atan2(y,x)*180/Math.PI])}return out}
+function drawMap(res,dep){const el=$('map');
+  if(typeof L==='undefined'){el.classList.add('hidden');return}
+  el.classList.remove('hidden');
+  if(!MAP){MAP=L.map('map',{worldCopyJump:true,zoomControl:true});
+    const esri=s=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/'+s+'/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:18,attribution:'Tiles © Esri'});
+    const base={'Topo':esri('World_Topo_Map').addTo(MAP),'Satellite':esri('World_Imagery'),'OpenTopoMap':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxNativeZoom:17,maxZoom:18,subdomains:'abc',attribution:'© OpenStreetMap, SRTM | © OpenTopoMap'}),'OSM':L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{maxZoom:19,subdomains:'abc',attribution:'© OpenStreetMap'})};
+    L.control.layers(base,null,{collapsed:true}).addTo(MAP);MAP.createPane('aptPane').style.zIndex=650;}
+  if(MLAYER)MLAYER.remove();MLAYER=L.layerGroup().addTo(MAP);
+  const COL={ok:'#80d572',warn:'#ddb837',bad:'#ff6b6b'};const bounds=[[dep.lat,dep.lon]];
+  res.forEach((r,i)=>{const a=r.a;
+    L.polyline(gcPts(dep,a),{color:'#E5007E',opacity:.6,weight:1.6}).addTo(MLAYER);bounds.push([a.lat,a.lon]);
+    const lv=wxLevel(r.wxe);
+    const m=L.circleMarker([a.lat,a.lon],{pane:'aptPane',radius:7,color:lv?COL[lv]:'#fff',weight:3,fillColor:'#0F1F2D',fillOpacity:1}).addTo(MLAYER);
+    m.bindTooltip(a.code,{permanent:true,direction:'right',offset:[6,0],className:'apt'});
+    m.bindPopup(`<b>${esc(a.code)}</b> ${esc(a.name)}<br>${Math.round(a.nm)} NM · ${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}<br>${wxHtml(r.wxe).replace(/<span class="dot[^>]*><\/span>/,'')}<br>${r.nOpen} ouverts · ${r.list.length} resto(s)<br><a data-go="${i}">Voir les restos ↓</a>`);
+    m.on('popupopen',e=>{const l=e.popup.getElement().querySelector('[data-go]');if(l)l.onclick=()=>{MAP.closePopup();const h=document.querySelector('.aph[data-i="'+i+'"]');if(h){if($('rl'+i).hidden||!$('rl'+i).innerHTML)h.click();h.scrollIntoView({behavior:'smooth',block:'start'})}}});
+  });
+  L.circleMarker([dep.lat,dep.lon],{pane:'aptPane',radius:9,color:'#fff',weight:3,fillColor:'#E5007E',fillOpacity:1}).addTo(MLAYER).bindTooltip(dep.code,{permanent:true,direction:'right',offset:[8,0],className:'apt'});
+  MAP.invalidateSize();MAP.fitBounds(bounds,{padding:[40,40],maxZoom:10});
+}
 let RES=[];
-function render(res,dep,total,tested,note){RES=res;
+function render(res,dep,total,tested,note){RES=res;drawMap(res,dep);
   $('status').textContent=`${res.length} destinations avec resto à proximité (${tested} aéroports testés sur ${total} atteignables ; ${note}). Horaires OSM : « ? » = non renseigné. Seuls les aéroports avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; météo favorable en premier.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
     return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')} · piste ${a.rwy} pi (${esc(a.surf||'?')})</div><div class="apm wxl">${wxHtml(r.wxe)}</div></div>
