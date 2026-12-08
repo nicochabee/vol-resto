@@ -238,7 +238,7 @@ function render(res,dep,total,tested,note){RES=res;DEP=dep;drawMap(res,dep);
     return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')}${a.elev?' · élév. '+a.elev+' pi':''}</div>${rwyHtml(a,r.wxe)}<div class="apm wxl"><span class="muted">Prévu à l\'arrivée (~${r.eta} locale)</span><br>${wxHtml(r.wxe)}</div></div>
     <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div>${r.airOpen?'<div class="airbadge">🛩️🍽️ Resto ouvert sur l\'aéroport</div>':r.airAny?'<div class="airbadge dim">🛩️🍽️ Resto sur l\'aéroport</div>':''}</div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
   document.querySelectorAll('.aph').forEach(h=>h.onclick=()=>{const i=h.dataset.i,el=$('rl'+i);if(!el.innerHTML){el.innerHTML=`<div class="taf" id="taf${i}">Chargement TAF/METAR…</div><div class="gsrow"><button class="ghost gbtn" data-i="${i}">🔍 Resto manquant ? Compléter avec Google</button><span class="muted" id="gs${i}"></span></div>`+RES[i].list.map((p,j)=>`<div class="r" data-i="${i}" data-j="${j}"><div><b>${p.air?'🛩️ ':''}${esc(p.name)}</b><div class="apm">${p.air?'<b class="b-ok">Sur l\'aéroport</b> · ':''}${KIND[p.kind]||p.kind}${p.cuisine?' · '+esc(p.cuisine.replace(/;/g,', ')):''}</div></div><div style="text-align:right;white-space:nowrap">${p.air?'🛩️ sur place':(p.okW?'🚶 '+p.wm+' min':'')+' '+bikeTxt(p)}<div class="apm ${p.op===true?'b-ok':p.op===false?'b-bad':'b-warn'}">${p.op===true?'Ouvert':p.op===false?'Fermé':'Horaire ?'}</div></div></div>`).join('');loadTaf(i)}
-    el.hidden=!el.hidden;el.querySelectorAll('.gbtn').forEach(b=>b.onclick=()=>googleSupplement(+b.dataset.i));el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
+    el.hidden=!el.hidden;if(!el.hidden&&MAP)MAP.flyTo([RES[i].a.lat,RES[i].a.lon],14,{duration:.6});el.querySelectorAll('.gbtn').forEach(b=>b.onclick=()=>googleSupplement(+b.dataset.i));el.querySelectorAll('.r').forEach(r=>r.onclick=()=>openPlace(RES[r.dataset.i],RES[r.dataset.i].list[r.dataset.j]))});
 }
 function openGoogle(periods,day,min){if(!periods||!periods.length)return null;const t=day*1440+min;
   for(const p of periods){if(!p.open)continue;if(!p.close)return true;const o=p.open.day*1440+(p.open.hour||0)*60+(p.open.minute||0);let c=p.close.day*1440+(p.close.hour||0)*60+(p.close.minute||0);if(c<=o)c+=10080;
@@ -276,6 +276,7 @@ const bikeTxt=p=>(+$('maxbike').value>0&&p.bm<=+$('maxbike').value)?'🚲 '+p.bm
 const sheet=$('sheet');
 $('closeSheet').onclick=()=>sheet.classList.add('hidden');
 async function openPlace(r,p){
+  if(MAP)MAP.flyTo([p.lat,p.lon],17,{duration:.6});
   const body=$('sheetBody');sheet.classList.remove('hidden');
   const gm=`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
   const base=`<h2>${esc(p.name)}</h2><div class="muted">${esc(r.a.code)} · ${KIND[p.kind]||p.kind} · 🚶 ${p.wm} min · 🚲 ${p.bm} min · arrivée ~${r.eta} (heure locale approx.)</div>
