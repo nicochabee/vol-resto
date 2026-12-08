@@ -1,0 +1,60 @@
+name: Mise à jour de la base de restos
+
+on:
+  schedule:
+    - cron: '0 7 1 * *'   # le 1er de chaque mois, 7 h UTC
+  workflow_dispatch:
+    inputs:
+      airports:
+        description: 'Codes à rafraîchir, séparés par des virgules (vide = tous les aéroports)'
+        required: false
+        default: ''
+      detect_missing:
+        description: 'Détecter les restos manquants dans OSM avec Google (secret GOOGLE_API_KEY requis)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-db
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Construire la base
+        env:
+          AIRPORTS: ${{ inputs.airports }}
+          DETECT: ${{ inputs.detect_missing }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          ARGS=()
+          if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
+          if [ "$DETECT" = "true" ]; then ARGS+=(--detect-missing); fi
+          python scripts/build_db.py "${ARGS[@]}"
+      - name: Publier le rapport (privé, 30 jours)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-restos-manquants
+          path: report/
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Enregistrer la base dans le dépôt
+        if: always()
+        run: |
+          git config user.name "vol-resto-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/restos
+          if git diff --cached --quiet; then echo "Aucun changement"; exit 0; fi
+          git commit -m "Base de restos : mise à jour $(date -u +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -56,7 +56,7 @@ async function overpass(q){let err;
     await sleep(1200);}
   throw err;}
 function inPoly(lat,lon,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [yi,xi]=poly[i],[yj,xj]=poly[j];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)c=!c}return c}
-async function fetchPlaces(aps,radius,types){
+async function fetchPlacesLive(aps,radius,types){
   const out={},need=[];const key=a=>`pl3|${a.code}|${radius}|${types}`;let failed=0,lastErr='';out._terms={};
   for(const a of aps){const c=LS.get(key(a));if(c&&Date.now()-c.t<7*864e5){out[a.code]=c.v;out._terms[a.code]=c.tm||[]}else need.push(a)}
   const re=`^(${types})$`,N=12,R2=radius+700;
@@ -87,6 +87,27 @@ async function fetchPlaces(aps,radius,types){
   }
   if(failed&&failed===need.length)throw new Error('Serveurs Overpass indisponibles ('+lastErr+'). Réessaie dans quelques minutes.');
   out._failed=failed;return out;
+}
+
+// Base précalculée (data/restos/<CODE>.json, mise à jour mensuelle par GitHub Actions), repli sur Overpass en direct.
+let DBINFO=undefined;
+async function dbInfo(){if(DBINFO!==undefined)return DBINFO;try{const r=await fetch('data/restos/index.json');DBINFO=r.ok?await r.json():null}catch(e){DBINFO=null}return DBINFO}
+async function fetchPlaces(aps,radius,types){
+  const info=await dbInfo();const out={_terms:{},_failed:0};const kinds=new Set(types.split('|'));let miss=[];
+  if(!info){miss=aps}else{
+    let idx=0;
+    await Promise.all(Array.from({length:8},async()=>{while(idx<aps.length){const a=aps[idx++];
+      try{const r=await fetch(`data/restos/${a.code}.json`);if(!r.ok)throw new Error(r.status);const j=await r.json();
+        out._terms[a.code]=j.t||[];
+        out[a.code]=(j.p||[]).filter(p=>kinds.has(p[2])&&(p[6]||p[5]<=radius)).map(p=>({id:p[0],name:p[1],kind:p[2],lat:p[3],lon:p[4],d:p[5],air:!!p[6],cuisine:p[7]||'',oh:p[8]||'',web:p[9]||''}))}
+      catch(e){miss.push(a)}}}));
+    out._dbDate=info.updated;
+  }
+  if(miss.length){$('status').textContent=`Base absente pour ${miss.length} aéroport(s), recherche en direct…`;
+    const live=await fetchPlacesLive(miss,radius,types);
+    for(const a of miss){out[a.code]=live[a.code];out._terms[a.code]=(live._terms||{})[a.code]||[]}
+    out._failed=live._failed||0}
+  return out;
 }
 
 // ---------- météo (Open-Meteo, gratuit, sans clé) ----------
@@ -172,7 +193,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     if(!kept.length)throw new Error('Aucun aéroport atteignable dans ce temps de vol.');
     kept.sort((x,y)=>x.ft-y.ft);const sel=kept.slice(0,80);
     // 3) restos
-    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);const pf=places._failed||0;TERMS=places._terms||{};
+    const places=await fetchPlaces(sel.map(k=>k.a),Math.round(reachM),types);const pf=places._failed||0;TERMS=places._terms||{};DBDATE=places._dbDate||null;
     const res=[];
     for(const k of sel){const a=k.a;const lp=localParts(k.eta,a.lat,a.lon);const list=[];
       for(const p of places[a.code]||[]){
@@ -231,9 +252,9 @@ function drawMap(res,dep){const el=$('map');
   L.circleMarker([dep.lat,dep.lon],{pane:'aptPane',radius:9,color:'#fff',weight:3,fillColor:'#E5007E',fillOpacity:1}).addTo(MLAYER).bindTooltip(dep.code,{permanent:true,direction:'right',offset:[8,0],className:'apt'});
   MAP.invalidateSize();MAP.fitBounds(bounds,{padding:[40,40],maxZoom:10});if(MAP.getZoom()>=RESTO_ZOOM)RESTO.addTo(MAP);
 }
-let RES=[],DEP=null,TERMS={},LASTR=null;
+let RES=[],DEP=null,TERMS={},LASTR=null,DBDATE=null;
 function render(res,dep,total,tested,note){RES=res;DEP=dep;drawMap(res,dep);
-  $('status').textContent=`${res.length} destinations avec resto.`;$('notes').textContent=`Hypothèses de travail : ${tested} aéroports testés sur ${total} atteignables ; ${note}. Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
+  $('status').textContent=`${res.length} destinations avec resto.`;$('notes').textContent=`${DBDATE?'Base des restos (OpenStreetMap) mise à jour le '+DBDATE+'. ':'Restos cherchés en direct dans OpenStreetMap. '}Hypothèses de travail : ${tested} aéroports testés sur ${total} atteignables ; ${note}. Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
     return `<div class="ap"><div class="aph" data-i="${i}"><div><b>${esc(a.code)}</b> ${esc(a.name)}<div class="apm">${esc(a.city||'')}${a.elev?' · élév. '+a.elev+' pi':''}</div>${rwyHtml(a,r.wxe)}<div class="apm wxl"><span class="muted">Prévu à l\'arrivée (~${r.eta} locale)</span><br>${wxHtml(r.wxe)}</div></div>
     <div style="text-align:right"><div>${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}</div><div class="apm">${Math.round(a.nm)} NM</div><div class="apm"><span class="b-ok">${r.nOpen} ouverts</span> · ${r.list.length} total</div>${r.airOpen?'<div class="airbadge">🛩️🍽️ Resto ouvert sur l\'aéroport</div>':r.airAny?'<div class="airbadge dim">🛩️🍽️ Resto sur l\'aéroport</div>':''}</div></div><div class="rl" id="rl${i}" hidden></div></div>`}).join('');
@@ -308,7 +329,7 @@ async function openPlace(r,p){
 }
 
 // ---------- réglages ----------
-$('btnSettings').onclick=()=>{$('okey').value=LS.get('oaipkey','');$('settings').classList.remove('hidden')};
+$('btnSettings').onclick=async()=>{const i=await dbInfo();$('dbinfo').textContent=i?`Base des restos : mise à jour le ${i.updated} — ${i.airports} aéroports, ${i.places} lieux${i.failed&&i.failed.length?', '+i.failed.length+' échecs':''}.`:'Base des restos : pas encore construite (recherche en direct).';$('okey').value=LS.get('oaipkey','');$('settings').classList.remove('hidden')};
 $('closeSettings').onclick=()=>$('settings').classList.add('hidden');
 $('saveKey').onclick=()=>{LS.set('oaipkey',$('okey').value.trim());$('settings').classList.add('hidden')};
 $('clearCache').onclick=()=>{try{Object.keys(localStorage).filter(k=>/^(pl|gp)\|/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}$('status').textContent='Cache vidé.'};

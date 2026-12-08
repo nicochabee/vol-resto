@@ -78,3 +78,4 @@ header .hr{justify-self:end}header #btnSettings{position:static}
   #sheet{background:transparent;pointer-events:none;overflow:visible}
   #sheet .sheetbox{pointer-events:auto;left:auto;right:0;top:0;bottom:0;max-height:none;width:min(470px,44vw);border-radius:0;box-shadow:-8px 0 30px rgba(0,0,0,.5);padding-top:calc(env(safe-area-inset-top) + 16px)}
 }
+.dblink{display:inline-block;margin:4px 0 8px;padding:10px 14px;border-radius:10px;background:var(--card2);color:#fff;text-decoration:none;font-weight:600;border:1px solid #38535e}

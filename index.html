@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=3">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -55,10 +55,10 @@
         <input id="wind" type="number" step="5" placeholder="auto" inputmode="numeric">
       </label>
       <label><span class="lab"><svg class="i"><use href="#i-walk"/></svg>Marche max (min)</span>
-        <input id="maxwalk" type="number" step="5" min="0" max="90" value="10" inputmode="numeric">
+        <input id="maxwalk" type="number" step="5" min="0" max="30" value="10" inputmode="numeric">
       </label>
       <label><span class="lab"><svg class="i"><use href="#i-bike"/></svg>Vélo max (min) <small>(0 = pas de vélo)</small></span>
-        <input id="maxbike" type="number" step="5" min="0" max="90" value="15" inputmode="numeric">
+        <input id="maxbike" type="number" step="5" min="0" max="30" value="15" inputmode="numeric">
       </label>
       <label><span class="lab"><svg class="i"><use href="#i-food"/></svg>Types</span>
         <span class="checks">
@@ -89,6 +89,10 @@
   <div class="sheetbox">
     <button id="closeSettings" class="close" aria-label="Fermer">✕</button>
     <h2>Réglages</h2>
+    <h3>Base des restos</h3>
+    <p class="muted" id="dbinfo">…</p>
+    <p class="muted">Mise à jour automatique le 1er de chaque mois. Pour la forcer : ouvre la page ci-dessous, touche « Run workflow », choisis éventuellement des codes d'aéroports à rafraîchir (vide = tous), puis valide.</p>
+    <a class="dblink" href="https://github.com/nicochabee/vol-resto/actions/workflows/build-db.yml" target="_blank" rel="noopener">Forcer la mise à jour (GitHub Actions)</a>
     <h3>Clé OpenAIP (carte VFR)</h3>
     <p class="muted">Gratuite : crée un compte sur openaip.net, puis une clé API dans ton profil. Elle ajoute sur la carte les espaces aériens, aéroports et repères VFR (données libres, usage non commercial). Recharge la page après l'avoir enregistrée.</p>
     <input id="okey" type="password" placeholder="Clé OpenAIP" autocomplete="off">
@@ -96,6 +100,6 @@
     <button id="clearCache" class="ghost wide">Vider le cache des restos</button>
   </div>
 </div>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
