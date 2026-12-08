@@ -145,6 +145,8 @@ def process_chunk(chunk, elements):
             d = min(d, hav(tl, tn, lat, lon))
         if not air and d <= 120 and inf['terms']:
             air = True
+        if not air and not inf['terms'] and not inf['polys'] and hav(best['lat'], best['lon'], lat, lon) <= 250:
+            air = True
         if not air and d > RADIUS_M:
             continue
         inf['rest'].append([
@@ -172,6 +174,7 @@ class PbfIndex:
     def __init__(self):
         self.pois, self.terms, self.polys = {}, {}, {}
         self.n = 0
+        self.seen = set()
 
     def _k(self, lat, lon):
         return int(math.floor(lat / self.CELL)), int(math.floor(lon / self.CELL))
@@ -189,15 +192,26 @@ class PbfIndex:
                 t = ft.get('properties') or {}
                 g = ft.get('geometry') or {}
                 gt = g.get('type')
+                ring = None
                 if gt == 'Point':
                     lon, lat = g['coordinates'][:2]
-                    ring = None
                 elif gt == 'Polygon' and g['coordinates']:
                     ring = g['coordinates'][0]
+                    lat, lon = _centroid(ring)
+                elif gt == 'MultiPolygon' and g['coordinates']:
+                    ring = max((p[0] for p in g['coordinates'] if p), key=len, default=None)
+                    if not ring:
+                        continue
+                    lat, lon = _centroid(ring)
+                elif gt == 'LineString' and t.get('aeroway') == 'aerodrome' and len(g['coordinates']) > 3 and g['coordinates'][0] == g['coordinates'][-1]:
+                    ring = g['coordinates']
                     lat, lon = _centroid(ring)
                 else:
                     continue
                 fid = ft.get('id') or ''
+                if fid in self.seen:
+                    continue
+                self.seen.add(fid)
                 if t.get('aeroway') == 'terminal':
                     self.terms.setdefault(self._k(lat, lon), []).append((lat, lon))
                 elif t.get('aeroway') == 'aerodrome':
@@ -332,7 +346,7 @@ def git_commit(msg):
         if subprocess.run(['git', 'diff', '--cached', '--quiet'], cwd=ROOT).returncode == 0:
             return
         subprocess.run(['git', 'commit', '-q', '-m', msg], cwd=ROOT, check=True)
-        subprocess.run(['git', 'pull', '-q', '--rebase', 'origin', 'main'], cwd=ROOT, check=True)
+        subprocess.run(['git', 'pull', '-q', '--rebase', '-X', 'theirs', 'origin', 'main'], cwd=ROOT, check=True)
         subprocess.run(['git', 'push', '-q', 'origin', 'HEAD:main'], cwd=ROOT, check=True)
         log('  (enregistré dans git)')
     except Exception as e:  # noqa: BLE001
