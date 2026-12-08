@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 // Clé navigateur Google Places (New) : restreinte par référent HTTP (nicochabee.github.io) et limitée à Places API (New) dans la console Google.
 const GKEY_DEFAULT='AIzaSyBsfBjaieKgrjJVdBPV8bSykvrQW6m1elo';
-const getGKey=()=>LS.get('gkey','')||GKEY_DEFAULT;
+const getGKey=()=>GKEY_DEFAULT;
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const WALK_KMH=4.8,BIKE_KMH=15,DETOUR=1.3,OVERHEAD_MIN=12; // détour réseau routier, taxi+montée+descente
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
@@ -245,7 +245,7 @@ function openGoogle(periods,day,min){if(!periods||!periods.length)return null;co
     if((t>=o&&t<c)||(t+10080>=o&&t+10080<c))return true}return false}
 const normName=n=>(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 async function googleSupplement(i){const r=RES[i],a=r.a,msg=$('gs'+i);const key=getGKey();
-  if(!key){msg.textContent=' Ajoute ta clé Google dans ⚙️ Réglages.';return}
+  if(!key){msg.textContent=' Clé Google non configurée.';return}
   msg.textContent=' Recherche Google…';
   try{
     const res=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':'places.id,places.displayName,places.location,places.primaryType,places.regularOpeningHours,places.formattedAddress,places.websiteUri'},
@@ -283,7 +283,7 @@ async function openPlace(r,p){
     <div class="links"><a href="${gm}" target="_blank" rel="noopener">Ouvrir dans Maps</a>${p.web?`<a href="${esc(p.web)}" target="_blank" rel="noopener">Site / menu</a>`:''}</div><div id="gp" class="muted" style="margin-top:12px">Chargement…</div>`;
   body.innerHTML=base;
   const key=getGKey();
-  if(!key){$('gp').innerHTML='Ajoute une clé Google Places dans ⚙️ Réglages pour voir photos, avis et horaires détaillés.';return}
+  if(!key){$('gp').innerHTML='Clé Google non configurée.';return}
   const ck=`gp|${p.id}`;let g=LS.get(ck);
   if(!g||Date.now()-g.t>3*864e5){
     try{
@@ -307,9 +307,9 @@ async function openPlace(r,p){
 }
 
 // ---------- réglages ----------
-$('btnSettings').onclick=()=>{$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('oaipkey','');$('settings').classList.remove('hidden')};
+$('btnSettings').onclick=()=>{$('okey').value=LS.get('oaipkey','');$('settings').classList.remove('hidden')};
 $('closeSettings').onclick=()=>$('settings').classList.add('hidden');
-$('saveKey').onclick=()=>{LS.set('gkey',$('gkey').value.trim());LS.set('oaipkey',$('okey').value.trim());$('settings').classList.add('hidden')};
+$('saveKey').onclick=()=>{LS.set('oaipkey',$('okey').value.trim());$('settings').classList.add('hidden')};
 $('clearCache').onclick=()=>{try{Object.keys(localStorage).filter(k=>/^(pl|gp)\|/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}$('status').textContent='Cache vidé.'};
 
 // ---------- init ----------
