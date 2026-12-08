@@ -9,6 +9,10 @@ on:
         description: 'Codes à rafraîchir, séparés par des virgules (vide = tous les aéroports)'
         required: false
         default: ''
+      force:
+        description: 'Refaire aussi les aéroports déjà mis à jour il y a moins de 2 jours'
+        type: boolean
+        default: false
       detect_missing:
         description: 'Détecter les restos manquants dans OSM avec Google (secret GOOGLE_API_KEY requis)'
         type: boolean
@@ -27,6 +31,10 @@ jobs:
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
+      - name: Identité git
+        run: |
+          git config user.name "vol-resto-bot"
+          git config user.email "actions@users.noreply.github.com"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -34,11 +42,13 @@ jobs:
         env:
           AIRPORTS: ${{ inputs.airports }}
           DETECT: ${{ inputs.detect_missing }}
+          FORCE: ${{ inputs.force }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
         run: |
           ARGS=()
           if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
           if [ "$DETECT" = "true" ]; then ARGS+=(--detect-missing); fi
+          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
           python scripts/build_db.py "${ARGS[@]}"
       - name: Publier le rapport (privé, 30 jours)
         if: always()

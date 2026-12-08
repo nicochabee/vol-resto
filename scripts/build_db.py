@@ -5,7 +5,7 @@
 Option --detect-missing : compare avec Google Places (clé dans GOOGLE_API_KEY) pour repérer
 les lieux absents d'OSM ; le rapport est écrit dans report/ (jamais dans data/).
 """
-import argparse, json, math, os, re, sys, time, unicodedata, urllib.request
+import argparse, json, math, os, re, subprocess, sys, time, unicodedata, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,14 +55,14 @@ def norm(s):
     return re.sub(r'[^a-z0-9]', '', ''.join(ch for ch in s if unicodedata.category(ch) != 'Mn'))
 
 
-def overpass(query, tries=8):
+def overpass(query, tries=4):
     last = None
     for t in range(tries):
         url = MIRRORS[t % len(MIRRORS)]
         try:
             req = urllib.request.Request(url, data=('data=' + urllib.request.quote(query)).encode(),
                                          headers={'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded'})
-            with urllib.request.urlopen(req, timeout=200) as r:
+            with urllib.request.urlopen(req, timeout=150) as r:
                 txt = r.read().decode('utf-8', 'replace')
             if txt.lstrip().startswith('{'):
                 j = json.loads(txt)
@@ -73,7 +73,7 @@ def overpass(query, tries=8):
                 last = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', txt))[:120]
         except Exception as e:  # noqa: BLE001
             last = str(e)[:120]
-        wait = min(120, 8 * (t + 1))
+        wait = min(30, 6 * (t + 1))
         log(f'  Overpass {url.split("/")[2]} : {last} -> pause {wait}s')
         time.sleep(wait)
     raise RuntimeError(f'Overpass indisponible : {last}')
@@ -235,12 +235,42 @@ def heuristic_report(airports, outdir):
     log(f'Rapport heuristique : {len(rows)} aéroports avec aérogare mais sans resto proche dans OSM.')
 
 
+def write_index(failed, stamp):
+    files = [f for f in OUT.glob('*.json') if f.name != 'index.json']
+    n_places = 0
+    for f in files:
+        try:
+            n_places += len(json.loads(f.read_text(encoding='utf-8'))['p'])
+        except Exception:  # noqa: BLE001
+            pass
+    idx = {'updated': stamp, 'airports': len(files), 'places': n_places, 'radius_m': RADIUS_M, 'failed': failed}
+    (OUT / 'index.json').write_text(json.dumps(idx, ensure_ascii=False), encoding='utf-8')
+    log('Index :', idx['airports'], 'aéroports,', n_places, 'lieux,', len(failed), 'échecs')
+
+
+def git_commit(msg):
+    try:
+        subprocess.run(['git', 'add', 'data/restos'], cwd=ROOT, check=True)
+        if subprocess.run(['git', 'diff', '--cached', '--quiet'], cwd=ROOT).returncode == 0:
+            return
+        subprocess.run(['git', 'commit', '-q', '-m', msg], cwd=ROOT, check=True)
+        subprocess.run(['git', 'pull', '-q', '--rebase', 'origin', 'main'], cwd=ROOT, check=True)
+        subprocess.run(['git', 'push', '-q', 'origin', 'HEAD:main'], cwd=ROOT, check=True)
+        log('  (enregistré dans git)')
+    except Exception as e:  # noqa: BLE001
+        log(f'  git : {e}')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--airports', default='', help='codes séparés par des virgules (vide = tous)')
     ap.add_argument('--detect-missing', action='store_true')
     ap.add_argument('--google-limit', type=int, default=4500)
     ap.add_argument('--max-airports', type=int, default=0, help='pour tests')
+    ap.add_argument('--force', action='store_true', help='refaire aussi les aéroports déjà à jour')
+    ap.add_argument('--skip-fresh-days', type=float, default=2.0, help='saute les aéroports mis à jour depuis moins de N jours (reprise)')
+    ap.add_argument('--time-budget-min', type=float, default=320.0, help='arrêt propre après N minutes')
+    ap.add_argument('--commit-every', type=int, default=240, help='enregistre dans git tous les N aéroports (0 = jamais)')
     args = ap.parse_args()
 
     raw = json.loads((DATA / 'airports.json').read_text(encoding='utf-8'))
@@ -254,36 +284,65 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime('%Y-%m-%d')
     log(f'{len(todo)} aéroports à traiter')
-    done, failed = 0, []
-    for i in range(0, len(todo), CHUNK):
-        chunk = todo[i:i + CHUNK]
+    done, failed, skipped, consec = 0, [], 0, 0
+    t0 = time.time()
+    fresh = 0 if args.force else args.skip_fresh_days
+    now = datetime.now(timezone.utc)
+
+    def is_fresh(a):
+        f = OUT / f"{a['code']}.json"
+        if not f.exists() or fresh <= 0:
+            return False
+        try:
+            u = json.loads(f.read_text(encoding='utf-8')).get('u', '')
+            return (now - datetime.strptime(u, '%Y-%m-%d').replace(tzinfo=timezone.utc)).total_seconds() < fresh * 86400
+        except Exception:  # noqa: BLE001
+            return False
+
+    pending = [a for a in todo if not is_fresh(a)]
+    skipped = len(todo) - len(pending)
+    log(f'{skipped} déjà à jour (sautés), {len(pending)} à faire')
+    since_commit = 0
+    stopped = ''
+    for i in range(0, len(pending), CHUNK):
+        if (time.time() - t0) / 60 > args.time_budget_min:
+            stopped = 'budget de temps atteint'
+            break
+        if consec >= 6:
+            stopped = 'serveurs Overpass indisponibles (6 échecs de suite)'
+            break
+        chunk = pending[i:i + CHUNK]
+        results = {}
         try:
             j = overpass(build_query(chunk))
+            results = process_chunk(chunk, j.get('elements', []))
         except Exception as e:  # noqa: BLE001
-            log(f'ÉCHEC groupe {[a["code"] for a in chunk]} : {e}')
-            failed += [a['code'] for a in chunk]
-            continue
-        info = process_chunk(chunk, j.get('elements', []))
+            log(f'  groupe {[a["code"] for a in chunk]} en échec ({e}) -> un par un')
+            for a in chunk:
+                try:
+                    j = overpass(build_query([a]), tries=2)
+                    results.update(process_chunk([a], j.get('elements', [])))
+                except Exception as e2:  # noqa: BLE001
+                    log(f'  ÉCHEC {a["code"]} : {e2}')
+                    failed.append(a['code'])
+        ok = 0
         for a in chunk:
-            write_airport(a, info[a['code']], stamp)
-            done += 1
-        log(f'{done}/{len(todo)} ({chunk[0]["code"]}…)')
-        time.sleep(3)
+            if a['code'] in results:
+                write_airport(a, results[a['code']], stamp)
+                done += 1
+                ok += 1
+        consec = 0 if ok else consec + 1
+        since_commit += ok
+        log(f'{done}/{len(pending)} faits, {len(failed)} échecs ({chunk[0]["code"]}…), {int((time.time()-t0)/60)} min')
+        if args.commit_every and since_commit >= args.commit_every:
+            write_index(failed, stamp)
+            git_commit(f'Base de restos : progression ({done}/{len(pending)})')
+            since_commit = 0
+        time.sleep(2)
+    if stopped:
+        log(f'ARRÊT : {stopped}. Relance la tâche pour reprendre (les aéroports déjà faits sont sautés).')
 
-    # index
-    files = list(OUT.glob('*.json'))
-    n_places = 0
-    for f in files:
-        if f.name == 'index.json':
-            continue
-        try:
-            n_places += len(json.loads(f.read_text(encoding='utf-8'))['p'])
-        except Exception:  # noqa: BLE001
-            pass
-    idx = {'updated': stamp, 'airports': len([f for f in files if f.name != 'index.json']), 'places': n_places,
-           'radius_m': RADIUS_M, 'failed': failed}
-    (OUT / 'index.json').write_text(json.dumps(idx, ensure_ascii=False), encoding='utf-8')
-    log('Index :', idx['airports'], 'aéroports,', n_places, 'lieux,', len(failed), 'échecs')
+    write_index(failed, stamp)
 
     heuristic_report(allap, REPORT)
     if args.detect_missing:
