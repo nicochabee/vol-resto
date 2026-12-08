@@ -155,6 +155,84 @@ def process_chunk(chunk, elements):
     return info
 
 
+
+KIND_SET = set(KINDS.split('|'))
+KEEP_TAGS = ('name', 'amenity', 'cuisine', 'opening_hours', 'website', 'contact:website')
+
+
+def _centroid(ring):
+    n = len(ring)
+    return sum(p[1] for p in ring) / n, sum(p[0] for p in ring) / n  # lat, lon
+
+
+class PbfIndex:
+    """Index spatial (grille de 0,1°) des lieux, aérogares et contours d'aéroports lus depuis `osmium export`."""
+    CELL = 0.1
+
+    def __init__(self):
+        self.pois, self.terms, self.polys = {}, {}, {}
+        self.n = 0
+
+    def _k(self, lat, lon):
+        return int(math.floor(lat / self.CELL)), int(math.floor(lon / self.CELL))
+
+    def load(self, path):
+        with open(path, encoding='utf-8') as f:
+            for line in f:
+                line = line.strip().lstrip('\x1e')
+                if not line:
+                    continue
+                try:
+                    ft = json.loads(line)
+                except ValueError:
+                    continue
+                t = ft.get('properties') or {}
+                g = ft.get('geometry') or {}
+                gt = g.get('type')
+                if gt == 'Point':
+                    lon, lat = g['coordinates'][:2]
+                    ring = None
+                elif gt == 'Polygon' and g['coordinates']:
+                    ring = g['coordinates'][0]
+                    lat, lon = _centroid(ring)
+                else:
+                    continue
+                fid = ft.get('id') or ''
+                if t.get('aeroway') == 'terminal':
+                    self.terms.setdefault(self._k(lat, lon), []).append((lat, lon))
+                elif t.get('aeroway') == 'aerodrome':
+                    if ring:
+                        self.polys.setdefault(self._k(lat, lon), []).append([(p[1], p[0]) for p in ring])
+                elif t.get('amenity') in KIND_SET and t.get('name'):
+                    el = {'type': 'way' if str(fid).startswith('w') else 'node', 'id': str(fid)[1:] if fid and str(fid)[0] in 'nwr' else fid, 'lat': lat, 'lon': lon, 'tags': {k: t[k] for k in KEEP_TAGS if k in t}}
+                    self.pois.setdefault(self._k(lat, lon), []).append(el)
+                    self.n += 1
+        log(f'  index : {self.n} lieux, {sum(len(v) for v in self.terms.values())} aérogares, {sum(len(v) for v in self.polys.values())} contours')
+
+    def _cells(self, a, radius_m):
+        dlat = radius_m / 111000.0
+        dlon = radius_m / (111000.0 * max(0.2, math.cos(math.radians(a['lat']))))
+        i0, j0 = self._k(a['lat'] - dlat, a['lon'] - dlon)
+        i1, j1 = self._k(a['lat'] + dlat, a['lon'] + dlon)
+        return [(i, j) for i in range(i0, i1 + 1) for j in range(j0, j1 + 1)]
+
+    def elements_for(self, a):
+        els = []
+        for c in self._cells(a, RADIUS_M + 800):
+            for e in self.pois.get(c, ()):
+                if hav(a['lat'], a['lon'], e['lat'], e['lon']) <= RADIUS_M + 700:
+                    els.append(e)
+        for c in self._cells(a, 3000):
+            for (lat, lon) in self.terms.get(c, ()):
+                if hav(a['lat'], a['lon'], lat, lon) <= 2000:
+                    els.append({'type': 'node', 'id': 0, 'lat': lat, 'lon': lon, 'tags': {'aeroway': 'terminal'}})
+            for ring in self.polys.get(c, ()):
+                clat, clon = _centroid([(p[1], p[0]) for p in ring])
+                if hav(a['lat'], a['lon'], clat, clon) <= 2500:
+                    els.append({'type': 'way', 'id': 0, 'tags': {'aeroway': 'aerodrome'}, 'geometry': [{'lat': p[0], 'lon': p[1]} for p in ring]})
+        return els
+
+
 def write_airport(a, inf, stamp):
     p = sorted(inf['rest'], key=lambda r: (-r[6], r[5]))[:CAP]
     # dédoublonnage par id
@@ -267,6 +345,7 @@ def main():
     ap.add_argument('--detect-missing', action='store_true')
     ap.add_argument('--google-limit', type=int, default=4500)
     ap.add_argument('--max-airports', type=int, default=0, help='pour tests')
+    ap.add_argument('--geojsonseq', nargs='*', default=[], help='fichiers produits par osmium export (source PBF, recommandé)')
     ap.add_argument('--force', action='store_true', help='refaire aussi les aéroports déjà à jour')
     ap.add_argument('--skip-fresh-days', type=float, default=2.0, help='saute les aéroports mis à jour depuis moins de N jours (reprise)')
     ap.add_argument('--time-budget-min', type=float, default=320.0, help='arrêt propre après N minutes')
@@ -299,9 +378,24 @@ def main():
         except Exception:  # noqa: BLE001
             return False
 
-    pending = [a for a in todo if not is_fresh(a)]
+    if args.geojsonseq:
+        idx = PbfIndex()
+        for p in args.geojsonseq:
+            log(f'Lecture de {p}')
+            idx.load(p)
+        for k, a in enumerate(todo):
+            info = process_chunk([a], idx.elements_for(a))
+            write_airport(a, info[a['code']], stamp)
+            done += 1
+            if (k + 1) % 500 == 0:
+                log(f'{k + 1}/{len(todo)} aéroports')
+        pending = []
+        log(f'{done} aéroports traités depuis le fichier OSM')
+    else:
+        pending = [a for a in todo if not is_fresh(a)]
     skipped = len(todo) - len(pending)
-    log(f'{skipped} déjà à jour (sautés), {len(pending)} à faire')
+    if not args.geojsonseq:
+        log(f'{skipped} déjà à jour (sautés), {len(pending)} à faire')
     since_commit = 0
     stopped = ''
     for i in range(0, len(pending), CHUNK):

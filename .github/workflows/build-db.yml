@@ -9,10 +9,6 @@ on:
         description: 'Codes à rafraîchir, séparés par des virgules (vide = tous les aéroports)'
         required: false
         default: ''
-      force:
-        description: 'Refaire aussi les aéroports déjà mis à jour il y a moins de 2 jours'
-        type: boolean
-        default: false
       detect_missing:
         description: 'Détecter les restos manquants dans OSM avec Google (secret GOOGLE_API_KEY requis)'
         type: boolean
@@ -38,17 +34,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Installer osmium
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+      - name: Télécharger OpenStreetMap (Canada et États-Unis, Geofabrik)
+        run: |
+          sudo mkdir -p /mnt/osm && sudo chown "$USER" /mnt/osm
+          cd /mnt/osm
+          curl -fL --retry 5 --retry-delay 20 -o canada.osm.pbf https://download.geofabrik.de/north-america/canada-latest.osm.pbf
+          curl -fL --retry 5 --retry-delay 20 -o us.osm.pbf https://download.geofabrik.de/north-america/us-latest.osm.pbf
+          ls -la
+      - name: Extraire les lieux, aérogares et contours d'aéroports
+        run: |
+          cd /mnt/osm
+          for f in canada us; do
+            osmium tags-filter $f.osm.pbf n/amenity=restaurant,cafe,bar,pub,fast_food w/amenity=restaurant,cafe,bar,pub,fast_food nw/aeroway=terminal,aerodrome -o $f.filtered.osm.pbf --overwrite
+            osmium export $f.filtered.osm.pbf -f geojsonseq --geometry-types=point,polygon -u type_id -o $f.geojsonseq --overwrite
+            rm -f $f.osm.pbf $f.filtered.osm.pbf
+          done
+          ls -la
       - name: Construire la base
         env:
           AIRPORTS: ${{ inputs.airports }}
           DETECT: ${{ inputs.detect_missing }}
-          FORCE: ${{ inputs.force }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
         run: |
-          ARGS=()
+          ARGS=(--geojsonseq /mnt/osm/canada.geojsonseq /mnt/osm/us.geojsonseq)
           if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
           if [ "$DETECT" = "true" ]; then ARGS+=(--detect-missing); fi
-          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
           python scripts/build_db.py "${ARGS[@]}"
       - name: Publier le rapport (privé, 30 jours)
         if: always()
