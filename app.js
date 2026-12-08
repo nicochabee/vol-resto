@@ -91,13 +91,14 @@ async function fetchPlacesLive(aps,radius,types){
 
 // Base précalculée (data/restos/<CODE>.json, mise à jour mensuelle par GitHub Actions), repli sur Overpass en direct.
 let DBINFO=undefined;
-async function dbInfo(){if(DBINFO!==undefined)return DBINFO;try{const r=await fetch('data/restos/index.json');DBINFO=r.ok?await r.json():null}catch(e){DBINFO=null}return DBINFO}
+const DB_BASE=/github\.io$/.test(location.hostname)||location.hostname==='localhost'?'':'https://nicochabee.github.io/vol-resto/';
+async function dbInfo(){if(DBINFO!==undefined)return DBINFO;try{const r=await fetch(DB_BASE+'data/restos/index.json');DBINFO=r.ok?await r.json():null}catch(e){DBINFO=null}return DBINFO}
 async function fetchPlaces(aps,radius,types){
   const info=await dbInfo();const out={_terms:{},_failed:0};const kinds=new Set(types.split('|'));let miss=[];
   if(!info){miss=aps}else{
     let idx=0;
     await Promise.all(Array.from({length:8},async()=>{while(idx<aps.length){const a=aps[idx++];
-      try{const r=await fetch(`data/restos/${a.code}.json`);if(!r.ok)throw new Error(r.status);const j=await r.json();
+      try{const r=await fetch(`${DB_BASE}data/restos/${a.code}.json`);if(!r.ok)throw new Error(r.status);const j=await r.json();
         out._terms[a.code]=j.t||[];
         out[a.code]=(j.p||[]).filter(p=>kinds.has(p[2])&&(p[6]||p[5]<=radius)).map(p=>({id:p[0],name:p[1],kind:p[2],lat:p[3],lon:p[4],d:p[5],air:!!p[6],cuisine:p[7]||'',oh:p[8]||'',web:p[9]||''}))}
       catch(e){miss.push(a)}}}));
