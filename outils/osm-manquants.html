@@ -1,0 +1,49 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Restos manquants dans OSM</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+body{margin:0;background:#0a1b22;color:#e8eef1;font:15px -apple-system,system-ui,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid #283a41}h1{font-size:18px;margin:0 0 4px}
+.s{color:#a1b0b8;font-size:13px}button,input,select{font:inherit;background:#0b2733;color:#e8eef1;border:1px solid #283a41;border-radius:8px;padding:8px 10px}
+a.b,button.p{background:#e5007e;border:0;color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px;display:inline-block}
+#map{height:42vh}#bar{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px}
+.ap{padding:10px 16px 2px;font-weight:600;color:#ddb837;border-top:1px solid #283a41}
+.r{padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #1b2f37}
+.r.done{opacity:.4}.n{font-weight:600}.t{color:#a1b0b8;font-size:13px}.on{color:#80d572}
+code{background:#0b2733;padding:1px 5px;border-radius:4px}
+</style></head><body>
+<header><h1>Restos manquants dans OpenStreetMap</h1>
+<div class="s">Outil privé : le fichier reste sur votre appareil, rien n'est envoyé. Les points servent de repères ; vérifiez chaque lieu vous-même (site du resto, sur place) avant de l'ajouter. Ne recopiez pas les données de Google dans OSM.</div></header>
+<div id="bar"><input type="file" id="f" accept=".zip,.json"><select id="ap"><option value="">Tous les aéroports</option></select>
+<label class="s"><input type="checkbox" id="on"> sur l'aéroport seulement</label>
+<label class="s"><input type="checkbox" id="hd"> masquer traités</label><span class="s" id="cnt"></span></div>
+<div id="map"></div><div id="list"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=s=>document.querySelector(s);let data=[],done=JSON.parse(localStorage.getItem('om_done')||'{}'),mk=L.layerGroup();
+const map=L.map('map').setView([46,-72],5);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);mk.addTo(map);
+const TAG={restaurant:'amenity=restaurant',cafe:'amenity=cafe',coffee_shop:'amenity=cafe',bar:'amenity=bar',pub:'amenity=pub',fast_food_restaurant:'amenity=fast_food',bakery:'shop=bakery',ice_cream_shop:'amenity=ice_cream',pizza_restaurant:'amenity=restaurant + cuisine=pizza',hamburger_restaurant:'amenity=restaurant + cuisine=burger'};
+const tagOf=t=>TAG[t]||(/restaurant/.test(t)?'amenity=restaurant':'à déterminer');
+async function unzip(buf){const v=new DataView(buf),u=new Uint8Array(buf);let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+let p=v.getUint32(e+16,true);const n=v.getUint16(e+10,true);
+for(let i=0;i<n;i++){const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true);
+const nm=new TextDecoder().decode(u.slice(p+46,p+46+nl));p+=46+nl+xl+cl;
+if(!/\.json$/.test(nm)||!/missing/.test(nm))continue;const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true);const raw=u.slice(ds,ds+cs);
+if(m===0)return new TextDecoder().decode(raw);
+const s=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(s).text();}
+throw 'missing-osm-places.json introuvable dans le zip';}
+$('#f').onchange=async ev=>{try{const f=ev.target.files[0];let t=/\.zip$/i.test(f.name)?await unzip(await f.arrayBuffer()):await f.text();data=JSON.parse(t);
+data.forEach(d=>d.k=d.google_place_id);const aps=[...new Set(data.map(d=>d.airport))].sort();$('#ap').innerHTML='<option value="">Tous les aéroports</option>'+aps.map(a=>`<option>${a}</option>`).join('');render();}catch(x){alert('Lecture impossible : '+x)}};
+['#ap','#on','#hd'].forEach(s=>$(s).onchange=render);
+function render(){mk.clearLayers();let L2=data.filter(d=>(!$('#ap').value||d.airport===$('#ap').value)&&(!$('#on').checked||d.on_airport_likely)&&(!$('#hd').checked||!done[d.k]));
+L2.sort((a,b)=>a.airport.localeCompare(b.airport)||(b.on_airport_likely-a.on_airport_likely)||a.dist_to_terminal_m-b.dist_to_terminal_m);
+$('#cnt').textContent=L2.length+' lieux, '+Object.keys(done).length+' traités';let h='',cur='',pts=[];
+L2.forEach(d=>{if(d.airport!==cur){cur=d.airport;h+=`<div class="ap">${cur} — ${d.airport_name}</div>`}
+const id=`https://www.openstreetmap.org/edit?editor=id#map=20/${d.lat}/${d.lon}`;
+h+=`<div class="r ${done[d.k]?'done':''}"><div><div class="n">${esc(d.name)} ${d.on_airport_likely?'<span class="on">· sur l\'aéroport</span>':''}</div><div class="t">${esc(d.address||'')} · ${d.dist_to_terminal_m} m · <code>${tagOf(d.type)}</code></div></div>
+<div style="white-space:nowrap"><a class="b" target="_blank" href="${id}">Ouvrir dans iD</a> <button data-k="${d.k}">${done[d.k]?'↩︎':'✓'}</button></div></div>`;
+pts.push(L.circleMarker([d.lat,d.lon],{radius:6,color:'#e5007e',fillOpacity:.7}).bindPopup(esc(d.name)).addTo(mk));});
+$('#list').innerHTML=h;if(pts.length)map.fitBounds(L.featureGroup(pts).getBounds().pad(.2),{maxZoom:15});
+document.querySelectorAll('#list button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;done[k]?delete done[k]:done[k]=1;localStorage.setItem('om_done',JSON.stringify(done));render()});}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+</script></body></html>
