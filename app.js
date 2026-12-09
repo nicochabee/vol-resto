@@ -92,6 +92,8 @@ async function fetchPlacesLive(aps,radius,types){
 // Base précalculée (data/restos/<CODE>.json, mise à jour mensuelle par GitHub Actions), repli sur Overpass en direct.
 let DBINFO=undefined;
 const DB_BASE=/github\.io$/.test(location.hostname)||location.hostname==='localhost'?'':'https://nicochabee.github.io/vol-resto/';
+function goAp(i){const h=document.querySelector('.aph[data-i="'+i+'"]');if(!h)return;const box=h.closest('.ap');if($('rl'+i).hidden||!$('rl'+i).innerHTML)h.click();
+  document.querySelectorAll('.ap.sel').forEach(x=>x.classList.remove('sel'));box.classList.add('sel');box.scrollIntoView({behavior:'smooth',block:'start'})}
 async function dbInfo(){if(DBINFO!==undefined)return DBINFO;try{const r=await fetch(DB_BASE+'data/restos/index.json');DBINFO=r.ok?await r.json():null}catch(e){DBINFO=null}return DBINFO}
 async function fetchPlaces(aps,radius,types){
   const info=await dbInfo();const out={_terms:{},_failed:0};const kinds=new Set(types.split('|'));let miss=[];
@@ -242,8 +244,8 @@ function drawMap(res,dep){const el=$('map');
     const m=L.circleMarker([a.lat,a.lon],{pane:'aptPane',radius:7,color:lv?COL[lv]:'#fff',weight:3,fillColor:'#0F1F2D',fillOpacity:1}).addTo(MLAYER);
     m.bindTooltip(a.code,{permanent:true,direction:'right',offset:[6,0],className:'apt'});
     if(r.airAny)L.marker([a.lat,a.lon],{pane:'aptPane',interactive:false,icon:L.divIcon({html:'🍽️',className:'airResto'+(r.airOpen?'':' dim'),iconSize:[20,20],iconAnchor:[24,26]})}).addTo(MLAYER);
-    m.bindPopup(`<b>${esc(a.code)}</b> ${esc(a.name)}<br>${Math.round(a.nm)} NM · ${Math.floor(r.ft/60)}h${String(r.ft%60).padStart(2,'0')} · ETA ${r.eta}<br>${wxHtml(r.wxe).replace(/<span class="dot[^>]*><\/span>/,'')}<br>${r.nOpen} ouverts · ${r.list.length} resto(s)<br><a data-go="${i}">Voir les restos ↓</a>`);
-    m.on('popupopen',e=>{const l=e.popup.getElement().querySelector('[data-go]');if(l)l.onclick=()=>{MAP.closePopup();const h=document.querySelector('.aph[data-i="'+i+'"]');if(h){if($('rl'+i).hidden||!$('rl'+i).innerHTML)h.click();h.scrollIntoView({behavior:'smooth',block:'start'})}}});
+    m.bindTooltip(`${esc(a.code)} · ${r.nOpen} ouverts`,{direction:'top',offset:[0,-8],className:'apt'});
+    m.on('click',()=>goAp(i));
     r.list.forEach((p,j)=>{const col=p.op===true?'#80d572':'#a1b0b8';const rad2=p.air?8:6;
       const pm=L.marker([p.lat,p.lon],{pane:'restoPane',icon:L.divIcon({html:`<div class="rm ${p.op===true?'open':'unk'}${p.air?' air':''}">${p.kind==='cafe'?'☕':p.kind==='bar'||p.kind==='pub'?'🍺':'🍴'}</div>`,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(RESTO);
       pm.bindTooltip(p.name,{direction:'top',offset:[0,-16],className:'apt'});
