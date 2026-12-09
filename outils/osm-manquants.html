@@ -6,7 +6,7 @@ body{margin:0;background:#0a1b22;color:#e8eef1;font:15px -apple-system,system-ui
 header{padding:12px 16px;border-bottom:1px solid #283a41}h1{font-size:18px;margin:0 0 4px}
 .s{color:#a1b0b8;font-size:13px}button,input,select{font:inherit;background:#0b2733;color:#e8eef1;border:1px solid #283a41;border-radius:8px;padding:8px 10px}
 a.b,button.p{background:#e5007e;border:0;color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px;display:inline-block}
-#map{height:42vh}#bar{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px}
+#map{height:42vh;position:sticky;top:0;z-index:5;border-bottom:1px solid #283a41}.r,.ap{scroll-margin-top:calc(42vh + 8px)}.r.sel{outline:2px solid #e5007e;outline-offset:-2px;background:#102c38}#bar{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px}
 .ap{padding:10px 16px 2px;font-weight:600;color:#ddb837;border-top:1px solid #283a41}
 .r{padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #1b2f37}
 .r.done{opacity:.4}.n{font-weight:600}.t{color:#a1b0b8;font-size:13px}.on{color:#80d572}
@@ -52,11 +52,11 @@ function initAps(){const aps=[...new Set(data.map(d=>d.airport))].sort();$('#ap'
 function render(){mk.clearLayers();let L2=data.filter(d=>(!$('#ap').value||d.airport===$('#ap').value)&&(!$('#on').checked||d.on_airport_likely)&&(!$('#hd').checked||!done[d.k]));
 L2.sort((a,b)=>a.airport.localeCompare(b.airport)||(b.on_airport_likely-a.on_airport_likely)||a.dist_to_terminal_m-b.dist_to_terminal_m);
 $('#cnt').textContent=L2.length+' lieux, '+Object.keys(done).length+' traités';let h='',cur='',pts=[];
-L2.forEach(d=>{if(d.airport!==cur){cur=d.airport;h+=`<div class="ap">${cur} — ${d.airport_name}</div>`}
+L2.forEach(d=>{if(d.airport!==cur){cur=d.airport;h+=`<div class="ap" id="ap-${cur}">${cur} — ${d.airport_name}</div>`}
 const id=`https://www.openstreetmap.org/edit?editor=id#map=20/${d.lat}/${d.lon}`;
-h+=`<div class="r ${done[d.k]?'done':''}"><div><div class="n">${esc(d.name)} ${d.on_airport_likely?'<span class="on">· sur l\'aéroport</span>':''}</div><div class="t">${esc(d.address||'')} · ${d.dist_to_terminal_m} m · <code>${tagOf(d.type)}</code></div></div>
+h+=`<div class="r ${done[d.k]?'done':''}" id="r-${d.k}"><div><div class="n">${esc(d.name)} ${d.on_airport_likely?'<span class="on">· sur l\'aéroport</span>':''}</div><div class="t">${esc(d.address||'')} · ${d.dist_to_terminal_m} m · <code>${tagOf(d.type)}</code></div></div>
 <div style="white-space:nowrap"><a class="b" target="_blank" href="${id}">Ouvrir dans iD</a> <button class="add" data-k="${d.k}">＋ Mes restos</button> <button data-k="${d.k}">${done[d.k]?'↩︎':'✓'}</button></div></div>`;
-pts.push(L.circleMarker([d.lat,d.lon],{radius:6,color:'#e5007e',fillOpacity:.7}).bindPopup(esc(d.name)).addTo(mk));});
+pts.push(L.circleMarker([d.lat,d.lon],{radius:6,color:'#e5007e',fillOpacity:.7}).bindTooltip(esc(d.name)).addTo(mk));pts[pts.length-1].on('click',()=>{document.querySelectorAll('.r.sel').forEach(x=>x.classList.remove('sel'));const el=document.getElementById('r-'+d.k);if(el){el.classList.add('sel');el.scrollIntoView({behavior:'smooth',block:'start'})}});});
 $('#list').innerHTML=h;if(pts.length)map.fitBounds(L.featureGroup(pts).getBounds().pad(.2),{maxZoom:15});
 document.querySelectorAll('#list button.add').forEach(b=>b.onclick=()=>addMine(b.dataset.k));document.querySelectorAll('#list button:not(.add)').forEach(b=>b.onclick=()=>{const k=b.dataset.k;done[k]?delete done[k]:done[k]=1;localStorage.setItem('om_done',JSON.stringify(done));render()});}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
