@@ -261,11 +261,11 @@ def write_airport(a, inf, stamp):
 
 
 def detect_missing(airports, outdir, limit):
-    key = os.environ.get('GOOGLE_API_KEY')
+    key = os.environ.get('GOOGLE_API_KEY_BUILD') or os.environ.get('GOOGLE_API_KEY')
     if not key:
         log('GOOGLE_API_KEY absente : détection Google ignorée.')
         return
-    referer = os.environ.get('GOOGLE_REFERER', 'https://nicochabee.github.io/vol-resto/')
+    referer = os.environ.get('GOOGLE_REFERER', '')  # vide = clé serveur (sans restriction de référent)
     missing, calls, errs = [], 0, 0
     for a in airports:
         if calls >= limit or errs >= 5:
@@ -276,7 +276,7 @@ def detect_missing(airports, outdir, limit):
         body = json.dumps({'includedTypes': ['restaurant', 'cafe', 'bar'], 'maxResultCount': 20,
                            'locationRestriction': {'circle': {'center': {'latitude': ref[0], 'longitude': ref[1]}, 'radius': 700.0}}}).encode()
         req = urllib.request.Request('https://places.googleapis.com/v1/places:searchNearby', data=body, headers={
-            'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'Referer': referer, 'User-Agent': UA,
+            'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'User-Agent': UA, **({'Referer': referer} if referer else {}),
             'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.primaryType,places.formattedAddress'})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
