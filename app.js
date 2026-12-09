@@ -368,6 +368,7 @@ const whenTxt=()=>{const v=$('when').value;if(!v){$('whenTxt').textContent='';re
 
 $('tas').value=LS.get('tas',125);$('tasv').textContent=$('tas').value;
 $('alt').value=LS.get('alt',5000);const altUpd=()=>{$('altv').textContent=(+$('alt').value).toLocaleString('fr-CA');LS.set('alt',+$('alt').value)};altUpd();$('alt').oninput=altUpd;
+['maxwalk:walkv:mw','maxbike:bikev:mb'].forEach(x=>{const [id,v,k]=x.split(':'),el=$(id);const saved=LS.get(k,null);if(saved!=null)el.value=saved;$(v).textContent=el.value;el.oninput=()=>{$(v).textContent=el.value;LS.set(k,+el.value)}});
 $('tas').oninput=()=>{$('tasv').textContent=$('tas').value;LS.set('tas',+$('tas').value)};
 const now=new Date(Date.now()+3600e3);now.setMinutes(0,0,0);
 $('when').value=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);

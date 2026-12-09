@@ -54,11 +54,11 @@
       <label><span class="lab"><svg class="i"><use href="#i-wind"/></svg>Vent de face manuel (kt) <small>(vide = vent prévu auto)</small></span>
         <input id="wind" type="number" step="5" placeholder="auto" inputmode="numeric">
       </label>
-      <label><span class="lab"><svg class="i"><use href="#i-walk"/></svg>Marche max (min)</span>
-        <input id="maxwalk" type="number" step="5" min="0" max="30" value="10" inputmode="numeric">
+      <label class="slide"><span class="lab"><svg class="i"><use href="#i-walk"/></svg>Marche max <b><span id="walkv">10</span> min</b></span>
+        <input id="maxwalk" type="range" step="5" min="0" max="30" value="10">
       </label>
-      <label><span class="lab"><svg class="i"><use href="#i-bike"/></svg>Vélo max (min) <small>(0 = pas de vélo)</small></span>
-        <input id="maxbike" type="number" step="5" min="0" max="30" value="15" inputmode="numeric">
+      <label class="slide"><span class="lab"><svg class="i"><use href="#i-bike"/></svg>Vélo max <b><span id="bikev">15</span> min</b> <small>(0 = pas de vélo)</small></span>
+        <input id="maxbike" type="range" step="5" min="0" max="30" value="15">
       </label>
       <label><span class="lab"><svg class="i"><use href="#i-food"/></svg>Types</span>
         <span class="checks">
@@ -103,6 +103,6 @@
     <button id="clearCache" class="ghost wide">Vider le cache des restos</button>
   </div>
 </div>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
