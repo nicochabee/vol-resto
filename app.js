@@ -102,16 +102,19 @@ async function store(name,method,body){const t=LS.get('vrtoken','');if(!t)return
   if(!r.ok)throw new Error(r.status===401?'Mot de passe refusé':'Orion '+r.status);return r.json()}
 async function syncFromOrion(){if(!LS.get('vrtoken',''))return;
   try{const c=await store('config');if(c&&c.data&&c.data.oaipkey)LS.set('oaipkey',c.data.oaipkey);
-    const m=await store('mes-ajouts');if(m)LS.set('vrmine',Array.isArray(m.data)?m.data:[])}catch(e){console.warn('Synchro Orion :',e.message)}}
+    const m=await store('mes-ajouts');if(m)LS.set('vrmine',Array.isArray(m.data)?m.data:[]);
+    const q=await store('manquants');if(q&&Array.isArray(q.data))try{LS.set('vrmiss',q.data.map(x=>({id:(x.google_place_id||'').slice(-12),name:x.name,type:x.type,lat:x.lat,lon:x.lon,airport:x.airport})))}catch(e){}}catch(e){console.warn('Synchro Orion :',e.message)}}
 let MINEP=syncFromOrion();
-function addMine(out,aps,radius,kinds){const mine=LS.get('vrmine',[]);if(!mine.length)return;
+const MKIND=t=>/cafe|coffee/.test(t)?'cafe':t==='bar'?'bar':t==='pub'?'pub':/fast_food|sandwich|hamburger|pizza_takeout/.test(t)?'fast_food':'restaurant';
+function addMine(out,aps,radius,kinds){const mine=LS.get('vrmine',[]);const miss=LS.get('vrmiss',[]).filter(x=>!mine.some(m=>distM(m.lat,m.lon,x.lat,x.lon)<100)).map(x=>({id:'g'+x.id,name:x.name+' ⚠︎ non vérifié',kind:MKIND(x.type||''),lat:x.lat,lon:x.lon,airport:x.airport,unv:true}));
+  mine.push(...miss);if(!mine.length)return;
   for(const a of aps){const list=out[a.code];if(!list)continue;const terms=(out._terms||{})[a.code]||[];const refs=terms.length?terms:[[a.lat,a.lon]];
     for(const m of mine){if(m.airport!==a.code||!kinds.has(m.kind))continue;
       const d=Math.round(Math.min(...refs.map(r=>distM(r[0],r[1],m.lat,m.lon))));const air=d<=(terms.length?120:250);
       if(!air&&d>radius)continue;
       const nn=m.name.toLowerCase().replace(/[^a-z0-9]/g,'');
       if(list.some(p=>!p.mine&&distM(p.lat,p.lon,m.lat,m.lon)<150&&(p.name.toLowerCase().replace(/[^a-z0-9]/g,'').includes(nn)||nn.includes(p.name.toLowerCase().replace(/[^a-z0-9]/g,'')))))continue;
-      list.push({id:'mine'+m.id,name:m.name+' ★',kind:m.kind,lat:m.lat,lon:m.lon,d,air,cuisine:m.cuisine||'',oh:m.oh||'',web:m.web||'',mine:true})}
+      list.push({id:'mine'+m.id,name:m.name+(m.unv?'':' ★'),kind:m.kind,lat:m.lat,lon:m.lon,d,air,cuisine:m.cuisine||'',oh:m.oh||'',web:m.web||'',mine:true,unv:!!m.unv})}
     list.sort((x,y)=>x.d-y.d)}}
 async function fetchPlaces(aps,radius,types){
   const info=await dbInfo();const out={_terms:{},_failed:0};const kinds=new Set(types.split('|'));let miss=[];
