@@ -81,3 +81,5 @@ header .hr{justify-self:end}header #btnSettings{position:static}
 .dblink{display:inline-block;margin:4px 0 8px;padding:10px 14px;border-radius:10px;background:var(--card2);color:#fff;text-decoration:none;font-weight:600;border:1px solid #38535e}
 
 .ap{scroll-margin-top:calc(min(44vh,440px) + 16px)}.ap.sel{outline:2px solid #e5007e}
+
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--mut);margin:-4px 2px 12px}.legend.hidden{display:none}.legend b{color:var(--fg,#e8eef1)}.legend small{opacity:.8}.legend .dot{margin:0 5px 0 0;vertical-align:-1px}.dot.dep{background:#E5007E}.aph .dot{margin:0 6px 0 0;vertical-align:1px}
