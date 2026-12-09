@@ -93,6 +93,9 @@
     <p class="muted" id="dbinfo">…</p>
     <p class="muted">Mise à jour automatique le 1er de chaque mois. Pour la forcer : ouvre la page ci-dessous, touche « Run workflow », choisis éventuellement des codes d'aéroports à rafraîchir (vide = tous), puis valide.</p>
     <a class="dblink" href="https://github.com/nicochabee/vol-resto/actions/workflows/build-db.yml" target="_blank" rel="noopener">Forcer la mise à jour (GitHub Actions)</a>
+    <h3>Synchronisation Orion</h3>
+    <p class="muted">Mot de passe privé : il relie cet appareil à tes ajouts de restos et à ta clé OpenAIP (enregistrés sur ton site Orion). À saisir une seule fois par appareil.</p>
+    <input id="vrtoken" type="password" placeholder="Mot de passe Orion" autocomplete="off">
     <h3>Clé OpenAIP (carte VFR)</h3>
     <p class="muted">Gratuite : crée un compte sur openaip.net, puis une clé API dans ton profil. Elle ajoute sur la carte les espaces aériens, aéroports et repères VFR (données libres, usage non commercial). Recharge la page après l'avoir enregistrée.</p>
     <input id="okey" type="password" placeholder="Clé OpenAIP" autocomplete="off">
@@ -100,6 +103,6 @@
     <button id="clearCache" class="ghost wide">Vider le cache des restos</button>
   </div>
 </div>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

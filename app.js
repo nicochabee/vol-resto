@@ -95,6 +95,24 @@ const DB_BASE=/github\.io$/.test(location.hostname)||location.hostname==='localh
 function goAp(i){const h=document.querySelector('.aph[data-i="'+i+'"]');if(!h)return;const box=h.closest('.ap');if($('rl'+i).hidden||!$('rl'+i).innerHTML)h.click();
   document.querySelectorAll('.ap.sel').forEach(x=>x.classList.remove('sel'));box.classList.add('sel');box.scrollIntoView({behavior:'smooth',block:'start'})}
 async function dbInfo(){if(DBINFO!==undefined)return DBINFO;try{const r=await fetch(DB_BASE+'data/restos/index.json');DBINFO=r.ok?await r.json():null}catch(e){DBINFO=null}return DBINFO}
+// ---------- stockage privé sur Orion (mes ajouts, configuration), protégé par mot de passe ----------
+const ORION_API='https://orion-aeroventures.com/wp-json/vol-resto/v1/store/';
+async function store(name,method,body){const t=LS.get('vrtoken','');if(!t)return null;
+  const r=await fetch(ORION_API+name,{method:method||'GET',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(!r.ok)throw new Error(r.status===401?'Mot de passe refusé':'Orion '+r.status);return r.json()}
+async function syncFromOrion(){if(!LS.get('vrtoken',''))return;
+  try{const c=await store('config');if(c&&c.data&&c.data.oaipkey)LS.set('oaipkey',c.data.oaipkey);
+    const m=await store('mes-ajouts');if(m)LS.set('vrmine',Array.isArray(m.data)?m.data:[])}catch(e){console.warn('Synchro Orion :',e.message)}}
+let MINEP=syncFromOrion();
+function addMine(out,aps,radius,kinds){const mine=LS.get('vrmine',[]);if(!mine.length)return;
+  for(const a of aps){const list=out[a.code];if(!list)continue;const terms=(out._terms||{})[a.code]||[];const refs=terms.length?terms:[[a.lat,a.lon]];
+    for(const m of mine){if(m.airport!==a.code||!kinds.has(m.kind))continue;
+      const d=Math.round(Math.min(...refs.map(r=>distM(r[0],r[1],m.lat,m.lon))));const air=d<=(terms.length?120:250);
+      if(!air&&d>radius)continue;
+      const nn=m.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+      if(list.some(p=>!p.mine&&distM(p.lat,p.lon,m.lat,m.lon)<150&&(p.name.toLowerCase().replace(/[^a-z0-9]/g,'').includes(nn)||nn.includes(p.name.toLowerCase().replace(/[^a-z0-9]/g,'')))))continue;
+      list.push({id:'mine'+m.id,name:m.name+' ★',kind:m.kind,lat:m.lat,lon:m.lon,d,air,cuisine:m.cuisine||'',oh:m.oh||'',web:m.web||'',mine:true})}
+    list.sort((x,y)=>x.d-y.d)}}
 async function fetchPlaces(aps,radius,types){
   const info=await dbInfo();const out={_terms:{},_failed:0};const kinds=new Set(types.split('|'));let miss=[];
   if(!info){miss=aps}else{
@@ -110,6 +128,7 @@ async function fetchPlaces(aps,radius,types){
     const live=await fetchPlacesLive(miss,radius,types);
     for(const a of miss){out[a.code]=live[a.code];out._terms[a.code]=(live._terms||{})[a.code]||[]}
     out._failed=live._failed||0}
+  await MINEP;addMine(out,aps,radius,kinds);
   return out;
 }
 
@@ -332,9 +351,13 @@ async function openPlace(r,p){
 }
 
 // ---------- réglages ----------
-$('btnSettings').onclick=async()=>{const i=await dbInfo();$('dbinfo').textContent=i?`Base des restos : mise à jour le ${i.updated} — ${i.airports} aéroports, ${i.places} lieux${i.failed&&i.failed.length?', '+i.failed.length+' échecs':''}.`:'Base des restos : pas encore construite (recherche en direct).';$('okey').value=LS.get('oaipkey','');$('settings').classList.remove('hidden')};
+$('btnSettings').onclick=async()=>{const i=await dbInfo();$('dbinfo').textContent=i?`Base des restos : mise à jour le ${i.updated} — ${i.airports} aéroports, ${i.places} lieux${i.failed&&i.failed.length?', '+i.failed.length+' échecs':''}.`:'Base des restos : pas encore construite (recherche en direct).';$('okey').value=LS.get('oaipkey','');$('vrtoken').value=LS.get('vrtoken','');$('settings').classList.remove('hidden')};
 $('closeSettings').onclick=()=>$('settings').classList.add('hidden');
-$('saveKey').onclick=()=>{LS.set('oaipkey',$('okey').value.trim());$('settings').classList.add('hidden')};
+$('saveKey').onclick=async()=>{LS.set('oaipkey',$('okey').value.trim());
+  const t=$('vrtoken').value.trim();if(t&&t!==LS.get('vrtoken',''))LS.set('vrtoken',t);
+  try{if(LS.get('vrtoken','')){const c=await store('config');const d=(c&&c.data)||{};d.oaipkey=LS.get('oaipkey','');await store('config','PUT',d);MINEP=syncFromOrion();await MINEP;$('status').textContent='Réglages enregistrés et synchronisés avec Orion.'}}
+  catch(e){$('status').textContent='Synchro Orion impossible : '+e.message}
+  $('settings').classList.add('hidden')};
 $('clearCache').onclick=()=>{try{Object.keys(localStorage).filter(k=>/^(pl|gp)\|/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}$('status').textContent='Cache vidé.'};
 
 // ---------- init ----------
