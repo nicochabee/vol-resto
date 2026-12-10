@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
-// Clé navigateur Google Places (New) : restreinte par référent HTTP (nicochabee.github.io) et limitée à Places API (New) dans la console Google.
-const GKEY_DEFAULT='AIzaSyBsfBjaieKgrjJVdBPV8bSykvrQW6m1elo';
+// Clé navigateur Google Places (New) : restreinte par référent HTTP (orion-aeroventures.com) et limitée à Places API (New) dans la console Google.
+const GKEY_DEFAULT='AIzaSyAL_MzHM9k71SLdP6ot3QS9eUEZcyba__o';
 const getGKey=()=>GKEY_DEFAULT;
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const WALK_KMH=4.8,BIKE_KMH=15,DETOUR=1.3,OVERHEAD_MIN=12; // détour réseau routier, taxi+montée+descente
