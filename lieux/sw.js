@@ -1,4 +1,4 @@
-const V='vl-v1';const A=['./','index.html','lieux.css?v=1','app.js?v=1','manifest.json','../common/orion.css?v=20','../common/orion-common.js?v=3'];
+const V='vl-v1';const A=['./','index.html','lieux.css?v=1','app.js?v=1','manifest.json','../common/orion.css?v=20','../common/orion-common.js?v=4'];
 // Même origine + base de données sur GitHub Pages : réseau d'abord, copie gardée pour le mode hors ligne.
 const OK=u=>u.origin===location.origin||u.hostname==='nicochabee.github.io';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(A).catch(()=>{})));self.skipWaiting()});
