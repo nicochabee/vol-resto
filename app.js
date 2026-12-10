@@ -320,7 +320,7 @@ async function googleSupplement(i){const r=RES[i],a=r.a,msg=$('gs'+i);const key=
 async function loadTaf(i){const a=RES[i].a,el=$('taf'+i);const link=`<a href="https://aviationweather.gov/data/taf/?ids=${encodeURIComponent(a.code)}" target="_blank" rel="noopener">Ouvrir sur aviationweather.gov</a>`;
   if(!SAMEDAY){el.innerHTML='<span class="muted">TAF et METAR affichés seulement quand le départ est aujourd\'hui.</span> '+link;return}
   try{const r=await fetch('https://orion-aeroventures.com/wp-json/vol-resto/v1/wx/'+encodeURIComponent(a.code));if(!r.ok)throw new Error(r.status);const j=await r.json();const t=j.taf||'',m=j.metar||'';
-    el.innerHTML=(t.trim()||m.trim())?`<b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre><b>TAF</b><pre>${esc(t.trim()||'Aucun TAF pour cet aéroport')}</pre>${link}`:`Pas de TAF/METAR pour ${esc(a.code)}. ${link}`}
+    el.innerHTML=(t.trim()||m.trim())?`<b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre><b>TAF</b><pre>${esc(t.trim()||(j.err?'TAF momentanément indisponible (source météo occupée), réessayez dans un instant':'Aucun TAF pour cet aéroport'))}</pre>${link}`:`Pas de TAF/METAR pour ${esc(a.code)}. ${link}`}
   catch(e){el.innerHTML='TAF indisponible ici. '+link}}
 const bikeTxt=p=>(+$('maxbike').value>0&&p.bm<=+$('maxbike').value)?'🚲 '+p.bm+' min':'';
 
