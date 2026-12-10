@@ -1,0 +1,4 @@
+dist/
+report/
+__pycache__/
+*.pyc

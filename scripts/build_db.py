@@ -9,6 +9,9 @@ import argparse, json, math, os, re, subprocess, sys, time, unicodedata, urllib.
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from orionlib import log, hav, in_poly, norm, centroid as _centroid_ll  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
 OUT = DATA / 'restos'
@@ -24,35 +27,6 @@ RADIUS_M = 5800          # ~30 min à vélo (15 km/h) / détour 1,3
 KINDS = 'restaurant|cafe|bar|pub|fast_food'
 CAP = 350                # lieux gardés par aéroport
 CHUNK = 6
-
-
-def log(*a):
-    print(*a, flush=True)
-
-
-def hav(lat1, lon1, lat2, lon2):
-    r = 6371000.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dl, dn = p2 - p1, math.radians(lon2 - lon1)
-    h = math.sin(dl / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dn / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(h))
-
-
-def in_poly(lat, lon, poly):
-    c = False
-    j = len(poly) - 1
-    for i in range(len(poly)):
-        yi, xi = poly[i]
-        yj, xj = poly[j]
-        if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
-            c = not c
-        j = i
-    return c
-
-
-def norm(s):
-    s = unicodedata.normalize('NFD', (s or '').lower())
-    return re.sub(r'[^a-z0-9]', '', ''.join(ch for ch in s if unicodedata.category(ch) != 'Mn'))
 
 
 def overpass(query, tries=4):
@@ -162,9 +136,7 @@ KIND_SET = set(KINDS.split('|'))
 KEEP_TAGS = ('name', 'amenity', 'cuisine', 'opening_hours', 'website', 'contact:website')
 
 
-def _centroid(ring):
-    n = len(ring)
-    return sum(p[1] for p in ring) / n, sum(p[0] for p in ring) / n  # lat, lon
+_centroid = _centroid_ll
 
 
 class PbfIndex:

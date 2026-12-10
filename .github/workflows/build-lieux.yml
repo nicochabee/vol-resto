@@ -1,0 +1,116 @@
+name: Mise à jour de la base des lieux d'intérêt
+
+on:
+  schedule:
+    - cron: '0 9 1 * *'   # le 1er de chaque mois, 9 h UTC (après la base des restos)
+  workflow_dispatch:
+    inputs:
+      airports:
+        description: 'Codes à rafraîchir, séparés par des virgules (vide = tous les aéroports)'
+        required: false
+        default: ''
+      refresh_osm:
+        description: "Retélécharger OpenStreetMap même si l'extrait du mois est en cache (long : environ 1 h)"
+        type: boolean
+        default: false
+      google_limit:
+        description: "Enrichissement Google (clé GOOGLE_API_KEY_BUILD) : nombre max d'appels Nearby Search (0 = aucun). Palier gratuit : 5 000 par mois pour tout le compte."
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-lieux
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mois courant
+        id: ym
+        run: echo "ym=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Restaurer l'extrait OSM du mois (cache)
+        id: cache
+        if: ${{ inputs.refresh_osm != true }}
+        uses: actions/cache/restore@v4
+        with:
+          path: osm-extract-lieux
+          key: osm-extract-lieux-${{ steps.ym.outputs.ym }}-v1
+      - name: Installer osmium
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+      - name: Télécharger OpenStreetMap (Geofabrik, régions en parallèle)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /mnt/osm && sudo chown "$USER" /mnt/osm
+          cd /mnt/osm
+          G=https://download.geofabrik.de/north-america
+          : > urls.txt
+          for p in alberta british-columbia manitoba new-brunswick newfoundland-and-labrador northwest-territories nova-scotia nunavut ontario prince-edward-island quebec saskatchewan yukon; do
+            echo "$G/canada/$p-latest.osm.pbf" >> urls.txt
+          done
+          for r in us-midwest us-northeast us-pacific us-south us-west; do
+            echo "$G/$r-latest.osm.pbf" >> urls.txt
+          done
+          xargs -a urls.txt -P 10 -I{} sh -c 'f=$(basename {}); curl -fsSL --retry 5 --retry-delay 20 -o "$f" {} && echo "OK $f" || { echo "ECHEC $f"; touch "$f.failed"; }'
+          ls -la
+          if ls *.failed >/dev/null 2>&1; then echo "Téléchargements en échec :"; ls *.failed; exit 1; fi
+      - name: Extraire les lieux d'intérêt, aérogares et contours d'aéroports
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p osm-extract-lieux
+          cd /mnt/osm
+          for f in *.osm.pbf; do
+            n="${f%.osm.pbf}"
+            # objets peu nombreux : on garde tout
+            osmium tags-filter "$f" nwr/tourism=museum,gallery,zoo,aquarium,theme_park,attraction,viewpoint nwr/amenity=theatre,arts_centre,planetarium nwr/historic=castle,fort,ruins,archaeological_site,battlefield,aircraft nwr/natural=beach,waterfall,cave_entrance,hot_spring nwr/leisure=nature_reserve,golf_course,marina,water_park nwr/boundary=national_park nwr/aeroway=terminal,aerodrome -o "$n.a.osm.pbf" --overwrite
+            # objets très nombreux : seulement ceux qui ont un site web ou une fiche Wikidata/Wikipédia
+            osmium tags-filter "$f" nwr/leisure=park,garden nwr/natural=peak nwr/historic=monument,memorial -o "$n.h0.osm.pbf" --overwrite
+            osmium tags-filter "$n.h0.osm.pbf" nwr/wikidata nwr/wikipedia nwr/website nwr/contact:website -o "$n.h.osm.pbf" --overwrite
+            osmium merge "$n.a.osm.pbf" "$n.h.osm.pbf" -o "$n.f.osm.pbf" --overwrite
+            osmium export "$n.f.osm.pbf" -f geojsonseq --geometry-types=point,linestring,polygon -u type_id -o "$GITHUB_WORKSPACE/osm-extract-lieux/$n.geojsonseq" --overwrite
+            rm -f "$f" "$n".*.osm.pbf
+          done
+          ls -la "$GITHUB_WORKSPACE/osm-extract-lieux"
+      - name: Garder l'extrait en cache
+        if: ${{ steps.cache.outputs.cache-hit != 'true' && inputs.refresh_osm != true }}
+        uses: actions/cache/save@v4
+        with:
+          path: osm-extract-lieux
+          key: osm-extract-lieux-${{ steps.ym.outputs.ym }}-v1
+      - name: Construire la base
+        env:
+          AIRPORTS: ${{ inputs.airports }}
+          GOOGLE_LIMIT: ${{ inputs.google_limit }}
+          GOOGLE_API_KEY_BUILD: ${{ secrets.GOOGLE_API_KEY_BUILD }}
+        run: |
+          ARGS=(--geojsonseq osm-extract-lieux/*.geojsonseq)
+          if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
+          if [ -n "$GOOGLE_LIMIT" ] && [ "$GOOGLE_LIMIT" != "0" ]; then ARGS+=(--google-limit "$GOOGLE_LIMIT"); fi
+          python scripts/build_lieux.py "${ARGS[@]}"
+      - name: Publier le rapport (privé, 30 jours)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-lieux-manquants
+          path: report/
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Enregistrer la base dans le dépôt
+        if: always()
+        run: |
+          git config user.name "vol-resto-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add lieux/data
+          if git diff --cached --quiet; then echo "Aucun changement"; exit 0; fi
+          git commit -m "Base des lieux : mise à jour $(date -u +%F)"
+          git pull --rebase -X theirs origin main
+          git push origin HEAD:main

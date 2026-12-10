@@ -1,0 +1,4 @@
+/* Vol-Lieux : compléments à common/orion.css */
+.chip{display:inline-block;margin:2px 6px 0 0;padding:1px 7px;border-radius:99px;background:var(--card2);font-size:12px;color:var(--mut)}
+.chip.av{background:#12384a;color:#bfe8ff}
+.note-free{color:var(--ok)}

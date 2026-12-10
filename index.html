@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=3">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="common/orion.css?v=20">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -31,7 +31,7 @@
 <header>
   <a class="brand" href="https://orion-aeroventures.com" target="_blank" rel="noopener"><img id="logo" src="https://orion-aeroventures.com/wp-content/uploads/orion-2026/orion-logo-2026-inverse.svg" alt="Orion Aeroventures" onerror="this.style.display='none'"></a>
   <div class="appmark"><img class="appicon" src="icon-512.png?v=3" alt="Vol-Resto"><h1>Vol-Resto</h1></div>
-  <div class="hr"><button id="btnSettings" class="ghost" aria-label="Réglages">⚙️</button></div>
+  <div class="hr"><a class="homebtn" href="https://orion-aeroventures.com/vol/" aria-label="Menu des applications Orion">🏠</a><button id="btnSettings" class="ghost" aria-label="Réglages">⚙️</button></div>
 </header>
 <main>
   <form id="form" class="card">
@@ -110,6 +110,7 @@
     <button id="clearCache" class="ghost wide">Vider le cache des restos</button>
   </div>
 </div>
-<script src="app.js?v=25"></script>
+<script src="common/orion-common.js?v=3"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>
