@@ -91,7 +91,7 @@ jobs:
           DETECT: ${{ inputs.detect_missing }}
           GOOGLE_API_KEY_BUILD: ${{ secrets.GOOGLE_API_KEY_BUILD }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          GOOGLE_REFERER: ${{ secrets.GOOGLE_API_KEY_BUILD && '' || 'https://nicochabee.github.io/vol-resto/' }}
+          GOOGLE_REFERER: ${{ secrets.GOOGLE_API_KEY_BUILD == '' && 'https://nicochabee.github.io/vol-resto/' || '' }}
         run: |
           ARGS=(--geojsonseq osm-extract/*.geojsonseq)
           if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
