@@ -142,7 +142,7 @@ async function tafHtml(code,sameDay){
   const link=`<a href="https://aviationweather.gov/data/taf/?ids=${encodeURIComponent(code)}" target="_blank" rel="noopener">Ouvrir sur aviationweather.gov</a>`;
   if(!sameDay)return'<span class="muted">TAF et METAR affichés seulement quand le départ est aujourd\'hui.</span> '+link;
   try{const r=await fetch('https://orion-aeroventures.com/wp-json/vol-resto/v1/wx/'+encodeURIComponent(code));if(!r.ok)throw new Error(r.status);const j=await r.json();const t=j.taf||'',m=j.metar||'';
-    return(t.trim()||m.trim())?`<b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre><b>TAF</b><pre>${esc(t.trim()||'Aucun TAF pour cet aéroport')}</pre>${link}`:`Pas de TAF/METAR pour ${esc(code)}. ${link}`}
+    return(t.trim()||m.trim())?`<b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre><b>TAF</b><pre>${esc(t.trim()||(j.err?'TAF momentanément indisponible (source météo occupée), réessayez dans un instant':'Aucun TAF pour cet aéroport'))}</pre>${link}`:`Pas de TAF/METAR pour ${esc(code)}. ${link}`}
   catch(e){return'TAF indisponible ici. '+link}}
 
 // Fiche Google Places (New) : photos, avis récents, horaires. p={name,lat,lon,gid?} ; renvoie du HTML (clé publique du projet vol-resto-public).
