@@ -181,7 +181,7 @@ const openTxt=r=>{const u=r.list.filter(l=>l.op==null).length;
   if(u)return`<span class="b-warn">0 confirmé · ${u} horaire ?</span>`;
   return'<span class="muted">0 ouvert</span>'};
 const KIND={restaurant:'🍽️ Resto',cafe:'☕ Café',bar:'🍺 Bar',pub:'🍺 Pub',fast_food:'🍔 Fast-food'};
-$('form').addEventListener('submit',async ev=>{ev.preventDefault();
+$('form').addEventListener('submit',async ev=>{ev.preventDefault();{const d=new Date(),p=n=>String(n).padStart(2,'0');SAMEDAY=($('when').value||'').slice(0,10)===`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`}
   const btn=$('go');btn.disabled=true;$('results').innerHTML='';
   try{
     await loadAP();
@@ -282,7 +282,7 @@ function drawMap(res,dep){const el=$('map');
   L.circleMarker([dep.lat,dep.lon],{pane:'aptPane',radius:9,color:'#fff',weight:3,fillColor:'#E5007E',fillOpacity:1}).addTo(MLAYER).bindTooltip(dep.code,{permanent:true,direction:'right',offset:[8,0],className:'apt'});
   MAP.invalidateSize();MAP.fitBounds(bounds,{padding:[40,40],maxZoom:10});if(MAP.getZoom()>=RESTO_ZOOM)RESTO.addTo(MAP);
 }
-let RES=[],DEP=null,TERMS={},LASTR=null,DBDATE=null;
+let SAMEDAY=false;let RES=[],DEP=null,TERMS={},LASTR=null,DBDATE=null;
 function render(res,dep,total,tested,note){RES=res;DEP=dep;drawMap(res,dep);
   $('status').textContent=`${res.length} destinations avec resto.`;$('notes').textContent=`${DBDATE?'Base des restos (OpenStreetMap) mise à jour le '+DBDATE+'. ':'Restos cherchés en direct dans OpenStreetMap. '}Hypothèses de travail : ${tested} aéroports testés sur ${total} atteignables ; ${note}. Horaires OSM : « ? » = non renseigné. Aéroports publics seulement (OurAirports : code OACI/IATA ou fréquence publiée, sans mention « privé »). Seuls ceux avec au moins un resto ouvert (ou à horaire inconnu si coché) sont listés ; d'abord ceux avec un resto ouvert sur l'aéroport (🛩️🍽️), puis ceux avec un resto ouvert à proximité ; météo favorable ensuite.`;
   $('results').innerHTML=res.map((r,i)=>{const a=r.a;
@@ -318,6 +318,7 @@ async function googleSupplement(i){const r=RES[i],a=r.a,msg=$('gs'+i);const key=
     render(RES,DEP,LASTR[0],LASTR[1],LASTR[2]);const ni=RES.indexOf(r);const h=document.querySelector('.aph[data-i="'+ni+'"]');if(h){h.click();h.scrollIntoView({block:'start'});const m=$('gs'+ni);if(m)m.textContent=added?` ${added} lieu(x) ajouté(s) depuis Google.`:' Rien de plus trouvé sur Google.'}
   }catch(e){msg.textContent=' ⚠️ Google : '+e.message}}
 async function loadTaf(i){const a=RES[i].a,el=$('taf'+i);const link=`<a href="https://aviationweather.gov/data/taf/?ids=${encodeURIComponent(a.code)}" target="_blank" rel="noopener">Ouvrir sur aviationweather.gov</a>`;
+  if(!SAMEDAY){el.innerHTML='<span class="muted">TAF et METAR affichés seulement quand le départ est aujourd\'hui.</span> '+link;return}
   try{const [t,m]=await Promise.all(['taf','metar'].map(k=>fetch(`https://aviationweather.gov/api/data/${k}?ids=${encodeURIComponent(a.code)}&format=raw`).then(r=>r.ok?r.text():'')));
     el.innerHTML=(t.trim()||m.trim())?`<b>TAF</b><pre>${esc(t.trim()||'Aucun TAF pour cet aéroport')}</pre><b>METAR</b><pre>${esc(m.trim()||'Aucun METAR')}</pre>${link}`:`Pas de TAF/METAR pour ${esc(a.code)}. ${link}`}
   catch(e){el.innerHTML='TAF indisponible ici. '+link}}
