@@ -43,7 +43,7 @@ function parseOH(s){ // -> [[day,startMin,endMin]] ou null si incompréhensible
 function openAt(iv,day,min){if(!iv)return null;for(const [d,a,b] of iv){if(d===day&&min>=a&&min<b)return true;if(b>1440&&d===(day+6)%7&&min+1440<b&&min+1440>=a)return true}return false}
 
 // ---------- données ----------
-async function loadAP(){if(AP)return AP;const r=await fetch('data/airports.json');AP=(await r.json()).map(a=>({code:a[0],name:a[1],lat:a[2],lon:a[3],city:a[4],reg:a[5],rwy:a[6],surf:a[7],elev:a[8],rws:a[9]||[]}));return AP}
+async function loadAP(){if(AP)return AP;const r=await fetch('data/airports.json');AP=(await r.json()).map(a=>({code:a[0],name:a[1],lat:a[2],lon:a[3],city:a[4],reg:a[5],rwy:a[6],surf:a[7],elev:a[8],rws:a[9]||[],wrwy:a[10]||0}));return AP}
 const OVERPASS2=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function overpass(q){let err;
@@ -168,11 +168,11 @@ function ceilTxt(x){const c=ceilFt(x);if(c!=null)return 'plafond ~'+c+' pi AGL';
 function wxLevel(x){if(!x)return null;const cf=ceilFt(x);if(cf!=null&&cf<1000)return'bad';if(cf!=null&&cf<2500&&x.code<51)return'warn';if(x.code>=95||x.code>=65||(x.vis!=null&&x.vis<5000)||x.gust>=30)return'bad';if(x.code>=51||(x.vis!=null&&x.vis<8000)||x.cloud>=95||x.gust>=22)return'warn';return'ok'}
 function wxHtml(x){if(!x)return'<span class="apm">Météo n/d</span>';const lv=wxLevel(x),sm=x.vis==null?'':(x.vis>=16000?'>10':(x.vis/1609).toFixed(x.vis<8000?1:0));
   return`<b>${WX_ICON(x.code,x.day)} ${WX_TXT(x.code,x.day)}</b> · ${Math.round(x.t)}°C<span class="dot ${lv}"></span><br>vent ${x.wd!=null?String(Math.round(x.wd)).padStart(3,'0')+'° ':''}${Math.round(x.ws)}${x.gust>x.ws+4?'G'+Math.round(x.gust):''} kt${sm?' · vis '+sm+' SM':''} · ${ceilTxt(x)} (estimé)`}
-const SURF=c=>{c=(c||'').toUpperCase();return/ASP|BIT/.test(c)?'asphalte':/CON/.test(c)?'béton':/GRS|TURF|GRASS/.test(c)?'gazon':/GRV|GRAVEL|DIRT|GVL/.test(c)?'gravier/terre':c?c.toLowerCase():'?'};
+const SURF=c=>{c=(c||'').toUpperCase();return/ASP|BIT/.test(c)?'asphalte':/CON/.test(c)?'béton':/WAT/.test(c)?'eau 🛥️':/GRS|TURF|GRASS/.test(c)?'gazon':/GRV|GRAVEL|DIRT|GVL/.test(c)?'gravier/terre':c?c.toLowerCase():'?'};
 function rwyHtml(a,x){
   const list=a.rws.slice(0,3).map(r=>`${esc(r[0])}/${esc(r[1])} ${r[2]} pi ${SURF(r[3])}`).join(' · ');
   let best='';
-  if(x&&x.wd!=null&&x.ws!=null){let b=null;for(const r of a.rws){for(const [id,h] of [[r[0],r[4]],[r[1],r[5]]]){if(h==null)continue;const rel=rad(x.wd-h),hw=x.ws*Math.cos(rel),cw=Math.abs(x.ws*Math.sin(rel));if(!b||hw>b.hw)b={id,hw,cw}}}
+  if(x&&x.wd!=null&&x.ws!=null){let b=null;for(const r of (a.rws.some(q=>!/WAT/i.test(q[3]||''))?a.rws.filter(q=>!/WAT/i.test(q[3]||'')):a.rws)){for(const [id,h] of [[r[0],r[4]],[r[1],r[5]]]){if(h==null)continue;const rel=rad(x.wd-h),hw=x.ws*Math.cos(rel),cw=Math.abs(x.ws*Math.sin(rel));if(!b||hw>b.hw)b={id,hw,cw}}}
     if(b)best=` · <b>piste ${esc(b.id)}</b> : ${b.hw>=0?'face '+Math.round(b.hw):'arrière '+Math.round(-b.hw)} kt, travers ${Math.round(b.cw)} kt`}
   return`<div class="apm">🛬 ${list}${best}</div>`}
 // ---------- recherche ----------
@@ -194,7 +194,7 @@ $('form').addEventListener('submit',async ev=>{ev.preventDefault();
     if(reachM<50)throw new Error('Distance à pied/vélo trop courte.');
     // 1) présélection large (vent arrière de 60 kt possible)
     const preNm=Math.max(0,(maxh*60-OVERHEAD_MIN)/60*(tas+60));
-    let cands=AP.filter(a=>a!==dep&&a.rwy>=2500).map(a=>({...a,nm:distNm(dep.lat,dep.lon,a.lat,a.lon)})).filter(a=>a.nm<=preNm&&a.nm>5);
+    let cands=AP.filter(a=>a!==dep&&(a.rwy>=2500||($('incSea').checked&&a.wrwy>=2500))).map(a=>({...a,nm:distNm(dep.lat,dep.lon,a.lat,a.lon)})).filter(a=>a.nm<=preNm&&a.nm>5);
     cands.sort((a,b)=>b.rwy-a.rwy);const preTotal=cands.length;cands=cands.slice(0,200);
     if(!cands.length)throw new Error('Aucun aéroport dans cette portée (piste ≥ 2500 pi).');
     // 2) météo et vent prévus
@@ -370,6 +370,7 @@ const whenTxt=()=>{const v=$('when').value;if(!v){$('whenTxt').textContent='';re
 $('tas').value=LS.get('tas',125);$('tasv').textContent=$('tas').value;
 $('alt').value=LS.get('alt',5000);const altUpd=()=>{$('altv').textContent=(+$('alt').value).toLocaleString('fr-CA');LS.set('alt',+$('alt').value)};altUpd();$('alt').oninput=altUpd;
 ['maxwalk:walkv:mw','maxbike:bikev:mb'].forEach(x=>{const [id,v,k]=x.split(':'),el=$(id);const saved=LS.get(k,null);if(saved!=null)el.value=saved;$(v).textContent=el.value;el.oninput=()=>{$(v).textContent=el.value;LS.set(k,+el.value)}});
+$('incSea').checked=LS.get('incSea',false);$('incSea').onchange=()=>LS.set('incSea',$('incSea').checked);
 $('tas').oninput=()=>{$('tasv').textContent=$('tas').value;LS.set('tas',+$('tas').value)};
 const now=new Date(Date.now()+3600e3);now.setMinutes(0,0,0);
 $('when').value=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
