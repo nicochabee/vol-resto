@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=3">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -78,7 +78,7 @@
     <span><i class="dot ok"></i>Favorable</span><span><i class="dot warn"></i>À surveiller <small>(plafond &lt; 2 500 pi, pluie/bruine, vis. &lt; 5 SM, rafales ≥ 22 kt, ciel couvert)</small></span><span><i class="dot bad"></i>Défavorable <small>(plafond &lt; 1 000 pi, orage/forte pluie, vis. &lt; 3 SM, rafales ≥ 30 kt)</small></span><span><i class="dot"></i>n/d</span>
     <b>Remplissage = restos</b>
     <span><i class="rg g"></i>au moins un ouvert</span><span><i class="rg s"></i>aucun ouvert (fermés ou horaire inconnu)</span><span>sombre : aucun resto</span>
-    <span>🍽️ sur fond vert, rond plus gros : resto <b>ouvert sur l'aéroport</b></span><span>🍽️ pâle : resto sur l'aéroport mais fermé ou horaire inconnu</span></div>
+    <span>rond avec 🍽️ : resto <b>sur l'aéroport</b> (vert = ouvert, gris = fermé ou horaire inconnu)</span></div>
   <div id="results"></div>
 <div id="notes" class="notes"></div>
   <div class="foot">Une application <a href="https://orion-aeroventures.com" target="_blank" rel="noopener">Orion Aeroventures</a> · Données : OurAirports, OpenStreetMap, Open-Meteo, Google, aviationweather.gov</div></main>
@@ -108,6 +108,6 @@
     <button id="clearCache" class="ghost wide">Vider le cache des restos</button>
   </div>
 </div>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

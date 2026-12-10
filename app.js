@@ -264,9 +264,10 @@ function drawMap(res,dep){const el=$('map');
     L.polyline(gcPts(dep,a),{color:'#E5007E',opacity:.6,weight:1.6}).addTo(MLAYER);bounds.push([a.lat,a.lon]);
     const lv=wxLevel(r.wxe);
     const fillC=r.nOpen?'#80d572':r.list.length?'#7d8b93':'#0F1F2D';
-    const m=L.circleMarker([a.lat,a.lon],{pane:'aptPane',radius:r.airOpen?9:7,color:lv?COL[lv]:'#fff',weight:3,fillColor:fillC,fillOpacity:1}).addTo(MLAYER);
-    m.bindTooltip(a.code,{permanent:true,direction:'right',offset:[6,0],className:'apt'});
-    if(r.airAny)L.marker([a.lat,a.lon],{pane:'aptPane',interactive:false,icon:L.divIcon({html:'🍽️',className:'airResto'+(r.airOpen?' open':' dim'),iconSize:[20,20],iconAnchor:[24,26]})}).addTo(MLAYER);
+    const ring=lv?COL[lv]:'#fff';
+    const m=r.airAny?L.marker([a.lat,a.lon],{pane:'aptPane',icon:L.divIcon({html:`<div class="apin ${r.airOpen?'o':'c'}" style="border-color:${ring}">🍽️</div>`,className:'',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(MLAYER)
+      :L.circleMarker([a.lat,a.lon],{pane:'aptPane',radius:7,color:ring,weight:3,fillColor:fillC,fillOpacity:1}).addTo(MLAYER);
+    m.bindTooltip(a.code,{permanent:true,direction:'right',offset:[r.airAny?10:6,0],className:'apt'});
     m.on('click',()=>goAp(i));
     r.list.forEach((p,j)=>{const col=p.op===true?'#80d572':'#a1b0b8';const rad2=p.air?8:6;
       const pm=L.marker([p.lat,p.lon],{pane:'restoPane',icon:L.divIcon({html:`<div class="rm ${p.op===true?'open':'unk'}${p.air?' air':''}">${p.kind==='cafe'?'☕':p.kind==='bar'||p.kind==='pub'?'🍺':'🍴'}</div>`,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(RESTO);
