@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Vol-Prépa</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vol-Prépa">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a1b22">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-180.png?v=1">
+<link rel="apple-touch-icon" href="icon-180.png?v=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<link rel="stylesheet" href="../common/orion.css?v=21">
+<link rel="stylesheet" href="prepa.css?v=1">
+</head>
+<body>
+<header>
+  <a class="brand" href="https://orion-aeroventures.com" target="_blank" rel="noopener"><img id="logo" src="https://orion-aeroventures.com/wp-content/uploads/orion-2026/orion-logo-2026-inverse.svg" alt="Orion Aeroventures" onerror="this.style.display='none'"></a>
+  <div class="appmark"><img class="appicon" src="icon-512.png?v=1" alt="Vol-Prépa"><h1>Vol-Prépa</h1></div>
+  <div class="hr"><a class="homebtn" href="https://orion-aeroventures.com/vol/" aria-label="Menu des applications Orion">🏠</a></div>
+</header>
+<main>
+  <form id="form" class="card">
+    <div class="grid">
+      <label>Départ<input id="dep" value="CYHU" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <label>Arrivée<input id="arr" value="CYOW" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <label>Départ (heure locale au départ)<input id="when" type="datetime-local"></label>
+      <label>Vitesse vraie (kt)<input id="tas" type="number" min="60" max="400" value="150" inputmode="numeric"></label>
+      <label>Altitude de croisière (pi)<input id="alt" type="number" min="1000" max="25000" step="500" value="5500" inputmode="numeric"></label>
+    </div>
+    <button id="go" type="submit">Préparer le vol</button>
+  </form>
+  <div id="status" class="status"></div>
+  <div id="summary"></div>
+  <div id="mods"></div>
+  <p class="apm">Aide à la préparation seulement : à vérifier avec les sources officielles (NAV CANADA, FAA, ForeFlight) avant le vol. Le pilote commandant de bord reste responsable de la décision.</p>
+</main>
+<script src="../common/orion-common.js?v=6"></script>
+<script src="core.js?v=1"></script>
+<script src="modules/route.js?v=1"></script>
+<script src="modules/meteo.js?v=1"></script>
+<script src="modules/alertes.js?v=1"></script>
+<script src="modules/espaces.js?v=1"></script>
+<script src="modules/destination.js?v=1"></script>
+<script src="modules/tourisme.js?v=1"></script>
+<script src="modules/liens.js?v=1"></script>
+<script>PREPA.start()</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>

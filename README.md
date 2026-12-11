@@ -6,6 +6,7 @@ Suite d'applications web (PWA, pensées pour l'iPad) d'Orion Aeroventures. Chaqu
 |---|---|---|
 | `/` (racine) | `/vol-resto/` | Destinations avec restos, cafés et bars à pied ou à vélo |
 | `lieux/` | `/vol-lieux/` | Lieux d'intérêt près des aéroports |
+| `prepa/` | `/vol-prepa/` | Préparation d'un vol (route, météo, points d'attention, espaces aériens, destination). Paramètres d'URL : `dep`, `arr`, `t` (heure locale au départ), `tas`, `alt`. Modules ajoutables dans `prepa/modules/` (voir `core.js`) |
 | `home/` | `/vol/` | Menu d'accueil des applications |
 | `common/` | copié dans chaque application | Gabarit commun : `orion-common.js` (géo, fuseaux, horaires OSM, météo Open-Meteo, vent, plan de vol, carte de base, TAF/METAR, fiche Google, stockage Orion) et `orion.css` (charte Orion) |
 

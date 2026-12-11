@@ -1,0 +1,14 @@
+/* Vol-Prépa : compléments à common/orion.css */
+.mod{background:var(--card);border-radius:14px;margin-bottom:12px;overflow:hidden}
+.mod>summary{list-style:none;cursor:pointer;padding:13px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:18px}
+.mod>summary::-webkit-details-marker{display:none}
+.mod>summary .sum{font-weight:400;font-size:14px;color:var(--mut);text-align:right}
+.mod .body{padding:0 14px 14px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:6px 0 10px}
+.kv div{background:var(--card2);border-radius:10px;padding:8px 10px}.kv b{display:block;font-size:20px}.kv span{font-size:12px;color:var(--mut)}
+table.t{width:100%;border-collapse:collapse;font-size:14px}table.t th,table.t td{text-align:left;padding:6px 6px;border-bottom:1px solid #283a41}table.t th{color:var(--mut);font-weight:500}
+pre{white-space:pre-wrap;background:var(--card2);padding:8px;border-radius:8px;font-size:13px;margin:4px 0 8px}
+.flag{padding:8px 10px;border-radius:10px;margin:6px 0;background:var(--card2)}.flag.warn{border-left:4px solid var(--warn)}.flag.bad{border-left:4px solid var(--bad)}.flag.ok{border-left:4px solid var(--ok)}.flag.info{border-left:4px solid var(--link)}
+#map{height:340px;border-radius:12px;margin:8px 0}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.links a{background:var(--card2);padding:8px 12px;border-radius:10px;color:var(--link);text-decoration:none;font-size:14px}
+.err{color:var(--bad)}

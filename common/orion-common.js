@@ -171,3 +171,11 @@ async function gDetails(p){
     <h3>Avis récents</h3>${revs||'<div class="muted">Aucun avis.</div>'}<div class="muted">Google ne fournit que 5 avis par lieu ; ils sont triés du plus récent au plus ancien.</div>
     <div class="muted" style="margin-top:8px">Données © Google · OpenStreetMap · OurAirports</div>`;
 }
+
+// Bouton « Préparer ce vol » : ouvre Vol-Prépa avec départ, arrivée, heure locale, vitesse et altitude lus dans le formulaire de l'app courante.
+function prepaBtn(arrCode){
+  const raw=(($('dep')||{}).value||'').trim().toUpperCase();const a=AP&&AP.find(x=>x.code===raw||x.code==='K'+raw||(raw.length===3&&x.code==='C'+raw));
+  const q=new URLSearchParams({dep:a?a.code:raw,arr:arrCode});const w=$('when')&&$('when').value,tas=$('tas')&&$('tas').value,alt=$('alt')&&$('alt').value;
+  if(w)q.set('t',w);if(tas)q.set('tas',tas);if(alt)q.set('alt',alt);
+  const base=/^(localhost|127\.)/.test(location.hostname)?'../prepa/':'../vol-prepa/';
+  return `<a class="prepabtn" href="${base}?${q}">🧭 Préparer ce vol</a>`}

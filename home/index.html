@@ -39,6 +39,7 @@ header{grid-template-columns:1fr auto 1fr}
 const APPS=[
   {href:'../vol-resto/',img:'../vol-resto/icon-180.png',t:'Vol-Resto',d:'Destinations avec restos, cafés et bars à pied ou à vélo, ouverts à l\'arrivée.'},
   {href:'../vol-lieux/',img:'../vol-lieux/icon-180.png',t:'Vol-Lieux',d:'Lieux d\'intérêt près des aéroports : musées, histoire, nature, points de vue.'},
+  {href:'../vol-prepa/',img:'../vol-prepa/icon-180.png',t:'Vol-Prépa',d:'Préparer un vol : route, météo, points d\'attention, espaces aériens, destination.'},
   {em:'🧭',t:'Prochainement',d:'Itinéraires, suggestions de destinations…',soon:true}
 ];
 document.getElementById('apps').innerHTML=APPS.map(a=>`<a class="app${a.soon?' soon':''}" ${a.href?`href="${a.href}"`:''}>${a.img?`<img src="${a.img}" alt="">`:`<div class="em">${a.em}</div>`}<div><b>${a.t}</b><span>${a.d}</span></div></a>`).join('');

@@ -91,3 +91,5 @@ header .hr{justify-self:end}header #btnSettings{position:static}
 /* menu d'accueil Orion */
 header .hr{display:flex;align-items:center;gap:8px}
 .homebtn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:10px;border:1px solid #38535e;background:var(--card2);text-decoration:none;font-size:20px}
+
+.prepabtn{display:inline-block;margin:4px 0 8px;padding:10px 14px;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;text-decoration:none}

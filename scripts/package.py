@@ -33,6 +33,16 @@ for n in ('index.html', 'sw.js'):
     p.write_text(p.read_text(encoding='utf-8').replace('../common/', 'common/'), encoding='utf-8')
 # l'app lit airports.json et la base sur GitHub Pages (voir lieux/app.js)
 
+# Vol-Prépa : ../common/ devient common/ ; les modules sont dans modules/
+pp=DIST / 'vol-prepa'
+put(pp, [f for f in (ROOT / 'prepa').iterdir() if f.is_file()])
+(pp / 'modules').mkdir()
+for f in (ROOT / 'prepa' / 'modules').iterdir():
+    shutil.copy2(f, pp / 'modules' / f.name)
+for n in ('index.html', 'sw.js'):
+    f = pp / n
+    f.write_text(f.read_text(encoding='utf-8').replace('../common/', 'common/'), encoding='utf-8')
+
 # Menu d'accueil
 hm = DIST / 'vol'
 put(hm, [p for p in (ROOT / 'home').iterdir() if p.is_file()])
