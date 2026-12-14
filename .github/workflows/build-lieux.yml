@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       google_limit:
-        description: "Enrichissement Google (clé GOOGLE_API_KEY_BUILD) : nombre max d'appels Nearby Search (0 = aucun). Palier gratuit : 5 000 par mois pour tout le compte."
+        description: "Enrichissement Google (clé GOOGLE_API_KEY_BUILD) : nombre max d'appels Nearby Search (0 = aucun). Automatique le 1er du mois : 2 000. Palier gratuit Google : 5 000 par mois, partagé avec les restos (2 500)."
         required: false
         default: '0'
 
@@ -89,12 +89,15 @@ jobs:
       - name: Construire la base
         env:
           AIRPORTS: ${{ inputs.airports }}
-          GOOGLE_LIMIT: ${{ inputs.google_limit }}
+          # Lancement mensuel automatique : 2 000 appels Google, rotation des aéroports.
+          GOOGLE_LIMIT: ${{ github.event_name == 'schedule' && '2000' || inputs.google_limit }}
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
           GOOGLE_API_KEY_BUILD: ${{ secrets.GOOGLE_API_KEY_BUILD }}
         run: |
           ARGS=(--geojsonseq osm-extract-lieux/*.geojsonseq)
           if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
           if [ -n "$GOOGLE_LIMIT" ] && [ "$GOOGLE_LIMIT" != "0" ]; then ARGS+=(--google-limit "$GOOGLE_LIMIT"); fi
+          if [ "$SCHEDULED" = "true" ]; then ARGS+=(--rotate); fi
           python scripts/build_lieux.py "${ARGS[@]}"
       - name: Publier le rapport (privé, 30 jours)
         if: always()
@@ -104,6 +107,15 @@ jobs:
           path: report/
           retention-days: 30
           if-no-files-found: ignore
+      - name: Envoyer le rapport à Orion (gardé pour plus tard)
+        if: always()
+        env:
+          URL: ${{ secrets.ORION_REPORT_URL }}
+          TOKEN: ${{ secrets.ORION_REPORT_TOKEN }}
+        run: |
+          f=report/missing-osm-lieux.json
+          if [ -z "$URL" ] || [ -z "$TOKEN" ] || [ ! -f "$f" ]; then echo "Pas d'envoi (secret ou rapport absent)"; exit 0; fi
+          curl -fsS --retry 3 -X POST "$URL?kind=lieux" -H "X-Orion-Token: $TOKEN" -H "Content-Type: application/json" --data-binary @"$f" && echo || echo "Envoi à Orion impossible"
       - name: Enregistrer la base dans le dépôt
         if: always()
         run: |

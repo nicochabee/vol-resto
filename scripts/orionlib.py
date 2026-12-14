@@ -6,6 +6,19 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
 
 
+def rotate(airports, limit, month=None):
+    """Rotation mensuelle : chaque mois, la recherche Google commence plus loin dans la liste,
+    pour que tous les aéroports soient couverts en quelques mois malgré le plafond d'appels."""
+    import datetime
+    if not limit or len(airports) <= limit:
+        return airports
+    pages = math.ceil(len(airports) / limit)
+    d = month or datetime.date.today()
+    k = ((d.year * 12 + d.month) % pages) * limit
+    log(f'Rotation Google : page {k // limit + 1}/{pages} (aéroports {k + 1} à {min(k + limit, len(airports))} sur {len(airports)})')
+    return airports[k:] + airports[:k]
+
+
 def log(*a):
     print(*a, flush=True)
 

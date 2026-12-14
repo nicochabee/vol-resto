@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       detect_missing:
-        description: 'Détecter les restos manquants dans OSM avec Google (secret GOOGLE_API_KEY_BUILD requis)'
+        description: 'Détecter les restos manquants dans OSM avec Google (2 500 appels ; automatique le 1er du mois)'
         type: boolean
         default: false
 
@@ -88,14 +88,17 @@ jobs:
       - name: Construire la base
         env:
           AIRPORTS: ${{ inputs.airports }}
-          DETECT: ${{ inputs.detect_missing }}
+          # Lancement mensuel automatique : recherche Google activée, 2 500 appels, rotation des aéroports.
+          DETECT: ${{ github.event_name == 'schedule' && 'true' || inputs.detect_missing }}
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
           GOOGLE_API_KEY_BUILD: ${{ secrets.GOOGLE_API_KEY_BUILD }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_REFERER: ${{ secrets.GOOGLE_API_KEY_BUILD == '' && 'https://nicochabee.github.io/vol-resto/' || '' }}
         run: |
           ARGS=(--geojsonseq osm-extract/*.geojsonseq)
           if [ -n "$AIRPORTS" ]; then ARGS+=(--airports "$AIRPORTS"); fi
-          if [ "$DETECT" = "true" ]; then ARGS+=(--detect-missing); fi
+          if [ "$DETECT" = "true" ]; then ARGS+=(--detect-missing --google-limit 2500); fi
+          if [ "$SCHEDULED" = "true" ]; then ARGS+=(--rotate); fi
           python scripts/build_db.py "${ARGS[@]}"
       - name: Publier le rapport (privé, 30 jours)
         if: always()
@@ -105,6 +108,15 @@ jobs:
           path: report/
           retention-days: 30
           if-no-files-found: ignore
+      - name: Envoyer le rapport à Orion (liste privée de l'administrateur)
+        if: always()
+        env:
+          URL: ${{ secrets.ORION_REPORT_URL }}
+          TOKEN: ${{ secrets.ORION_REPORT_TOKEN }}
+        run: |
+          f=report/missing-osm-places.json
+          if [ -z "$URL" ] || [ -z "$TOKEN" ] || [ ! -f "$f" ]; then echo "Pas d'envoi (secret ou rapport absent)"; exit 0; fi
+          curl -fsS --retry 3 -X POST "$URL?kind=restos" -H "X-Orion-Token: $TOKEN" -H "Content-Type: application/json" --data-binary @"$f" && echo || echo "Envoi à Orion impossible"
       - name: Enregistrer la base dans le dépôt
         if: always()
         run: |
