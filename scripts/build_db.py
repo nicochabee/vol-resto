@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from orionlib import log, hav, in_poly, norm, centroid as _centroid_ll  # noqa: E402
+from orionlib import log, hav, in_poly, norm, rotate, centroid as _centroid_ll  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
@@ -329,6 +329,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--airports', default='', help='codes séparés par des virgules (vide = tous)')
     ap.add_argument('--detect-missing', action='store_true')
+    ap.add_argument('--rotate', action='store_true', help='rotation mensuelle des aéroports interrogés sur Google')
     ap.add_argument('--google-limit', type=int, default=4500)
     ap.add_argument('--max-airports', type=int, default=0, help='pour tests')
     ap.add_argument('--geojsonseq', nargs='*', default=[], help='fichiers produits par osmium export (source PBF, recommandé)')
@@ -426,7 +427,10 @@ def main():
 
     heuristic_report(allap, REPORT)
     if args.detect_missing:
-        detect_missing(sorted(allap, key=lambda a: -a['rwy']) if not want else todo, REPORT, args.google_limit)
+        lst = sorted(allap, key=lambda a: -a['rwy']) if not want else todo
+        if args.rotate and not want:
+            lst = rotate(lst, args.google_limit)
+        detect_missing(lst, REPORT, args.google_limit)
     return 0
 
 

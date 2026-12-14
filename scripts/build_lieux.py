@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from orionlib import ROOT, log, hav, in_poly, norm, load_airports, iter_geojsonseq, Grid, git_commit  # noqa: E402
+from orionlib import ROOT, log, hav, in_poly, norm, load_airports, iter_geojsonseq, Grid, git_commit, rotate  # noqa: E402
 
 OUT = ROOT / 'lieux' / 'data'
 REPORT = ROOT / 'report'
@@ -230,6 +230,7 @@ def main():
     ap.add_argument('--airports', default='', help='codes séparés par des virgules (vide = tous)')
     ap.add_argument('--geojsonseq', nargs='+', required=True, help='fichiers produits par osmium export')
     ap.add_argument('--google-limit', type=int, default=0, help='nombre max d\'appels Google (0 = pas d\'enrichissement)')
+    ap.add_argument('--rotate', action='store_true', help='rotation mensuelle des aéroports interrogés sur Google')
     ap.add_argument('--commit-every', type=int, default=0)
     args = ap.parse_args()
 
@@ -267,7 +268,10 @@ def main():
             git_commit(['lieux/data'], f'Base des lieux : progression ({k + 1}/{len(todo)})')
     log(f'{done} aéroports traités')
     if args.google_limit:
-        google_enrich(sorted(todo, key=lambda a: -a['rwy']), args.google_limit)
+        lst = sorted(todo, key=lambda a: -a['rwy'])
+        if args.rotate:
+            lst = rotate(lst, args.google_limit)
+        google_enrich(lst, args.google_limit)
     write_index(stamp)
     return 0
 
