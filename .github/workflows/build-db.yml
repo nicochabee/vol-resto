@@ -47,7 +47,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: osm-extract
-          key: osm-extract-${{ steps.ym.outputs.ym }}-v2
+          key: osm-extract-${{ steps.ym.outputs.ym }}-v3
       - name: Installer osmium
         if: steps.cache.outputs.cache-hit != 'true'
         run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
@@ -63,6 +63,10 @@ jobs:
           done
           for r in us-midwest us-northeast us-pacific us-south us-west; do
             echo "$G/$r-latest.osm.pbf" >> urls.txt
+          done
+          # Europe (premier lot : Belgique, Pays-Bas, Suisse, Royaume-Uni, France ; l'Irlande du Nord est dans le fichier de l'Irlande)
+          for r in belgium netherlands switzerland great-britain ireland-and-northern-ireland france; do
+            echo "https://download.geofabrik.de/europe/$r-latest.osm.pbf" >> urls.txt
           done
           xargs -a urls.txt -P 10 -I{} sh -c 'f=$(basename {}); curl -fsSL --retry 5 --retry-delay 20 -o "$f" {} && echo "OK $f" || { echo "ECHEC $f"; touch "$f.failed"; }'
           ls -la
@@ -84,7 +88,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: osm-extract
-          key: osm-extract-${{ steps.ym.outputs.ym }}-v2
+          key: osm-extract-${{ steps.ym.outputs.ym }}-v3
       - name: Construire la base
         env:
           AIRPORTS: ${{ inputs.airports }}
