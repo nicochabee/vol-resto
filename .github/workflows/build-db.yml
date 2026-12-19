@@ -64,8 +64,8 @@ jobs:
           for r in us-midwest us-northeast us-pacific us-south us-west; do
             echo "$G/$r-latest.osm.pbf" >> urls.txt
           done
-          # Europe (premier lot : Belgique, Pays-Bas, Suisse, Royaume-Uni ; l'Irlande du Nord est dans le fichier de l'Irlande)
-          for r in belgium netherlands switzerland great-britain ireland-and-northern-ireland; do
+          # Europe (premier lot : Belgique, Pays-Bas, Suisse, Royaume-Uni, France ; l'Irlande du Nord est dans le fichier de l'Irlande)
+          for r in belgium netherlands switzerland great-britain ireland-and-northern-ireland france; do
             echo "https://download.geofabrik.de/europe/$r-latest.osm.pbf" >> urls.txt
           done
           xargs -a urls.txt -P 10 -I{} sh -c 'f=$(basename {}); curl -fsSL --retry 5 --retry-delay 20 -o "$f" {} && echo "OK $f" || { echo "ECHEC $f"; touch "$f.failed"; }'
