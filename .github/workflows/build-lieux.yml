@@ -64,7 +64,8 @@ jobs:
           for r in belgium netherlands switzerland great-britain ireland-and-northern-ireland france; do
             echo "https://download.geofabrik.de/europe/$r-latest.osm.pbf" >> urls.txt
           done
-          xargs -a urls.txt -P 10 -I{} sh -c 'f=$(basename {}); curl -fsSL --retry 5 --retry-delay 20 -o "$f" {} && echo "OK $f" || { echo "ECHEC $f"; touch "$f.failed"; }'
+          # Geofabrik injoignable ou coupure : un nouvel essai par minute, pendant environ 15 minutes par fichier
+          xargs -a urls.txt -P 10 -I{} sh -c 'f=$(basename {}); curl -fsSL --connect-timeout 30 --retry 15 --retry-delay 60 --retry-all-errors -o "$f" {} && echo "OK $f" || { echo "ECHEC $f"; touch "$f.failed"; }'
           ls -la
           if ls *.failed >/dev/null 2>&1; then echo "Téléchargements en échec :"; ls *.failed; exit 1; fi
       - name: Extraire les lieux d'intérêt, aérogares et contours d'aéroports
